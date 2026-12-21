@@ -403,27 +403,41 @@ def _render_review_tab(assessment: Dict[str, Any], all_evidence: List[Dict[str, 
     with st.form(f"review_form_{ev['id']}"):
         st.markdown("##### Auditor Assessment")
 
+        rel_options = ["Highly Relevant", "Relevant", "Partially Relevant", "Irrelevant"]
+        suf_options = ["Sufficient", "Partially Sufficient", "Insufficient"]
+        rly_options = ["Reliable", "Unverified", "Unreliable"]
+
+        rel_val = ev.get("relevance_rating") or "Relevant"
+        if rel_val not in rel_options:
+            rel_options = [rel_val] + rel_options
+        suf_val = ev.get("sufficiency_rating") or "Sufficient"
+        if suf_val not in suf_options:
+            suf_options = [suf_val] + suf_options
+        rly_val = ev.get("reliability_rating") or "Reliable"
+        if rly_val not in rly_options:
+            rly_options = [rly_val] + rly_options
+
         r1, r2 = st.columns(2)
         with r1:
-            rev_idx = REVIEW_STATUSES.index(ev["review_status"]) if ev["review_status"] in REVIEW_STATUSES else 0
+            rev_idx = REVIEW_STATUSES.index(ev["review_status"]) if ev.get("review_status") in REVIEW_STATUSES else 0
             new_review_status = st.selectbox("Review Decision *", options=REVIEW_STATUSES, index=rev_idx)
             relevance = st.selectbox(
                 "Evidence Relevance",
-                options=["Relevant", "Partially Relevant", "Irrelevant"],
-                index=["Relevant", "Partially Relevant", "Irrelevant"].index(ev.get("relevance_rating") or "Relevant"),
+                options=rel_options,
+                index=rel_options.index(rel_val),
             )
         with r2:
             reviewer = st.text_input("Reviewer Name *", value=ev.get("reviewer_name") or assessment.get("lead_assessor") or "")
             sufficiency = st.selectbox(
                 "Evidence Sufficiency",
-                options=["Sufficient", "Partially Sufficient", "Insufficient"],
-                index=["Sufficient", "Partially Sufficient", "Insufficient"].index(ev.get("sufficiency_rating") or "Sufficient"),
+                options=suf_options,
+                index=suf_options.index(suf_val),
             )
 
         reliability = st.selectbox(
             "Evidence Reliability",
-            options=["Reliable", "Unverified", "Unreliable"],
-            index=["Reliable", "Unverified", "Unreliable"].index(ev.get("reliability_rating") or "Reliable"),
+            options=rly_options,
+            index=rly_options.index(rly_val),
         )
 
         notes = st.text_area(

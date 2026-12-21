@@ -763,7 +763,7 @@ def get_assessment_risks(
             # Fetch linked counts and primary references
             cursor.execute(
                 """
-                SELECT f.finding_identifier, f.title
+                SELECT f.id, f.finding_identifier, f.title
                 FROM risk_findings rf
                 JOIN findings f ON rf.finding_id = f.id
                 WHERE rf.risk_id = ?
@@ -774,7 +774,7 @@ def get_assessment_risks(
 
             cursor.execute(
                 """
-                SELECT c.control_identifier, c.title
+                SELECT ca.id AS control_assessment_id, c.control_identifier, c.title
                 FROM risk_controls rc
                 JOIN control_assessments ca ON rc.control_assessment_id = ca.id
                 JOIN controls c ON ca.control_id = c.id

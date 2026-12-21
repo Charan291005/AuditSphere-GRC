@@ -258,7 +258,7 @@ def _render_confirmed_findings_tab(assessment: Dict[str, Any], findings: List[Di
 
         with b2:
             if not is_archived:
-                if st.button("Create Linked Risk", key=f"btn_cr_risk_{f_id}", width="stretch"):
+                if st.button("Create Linked Risk →", key=f"btn_cr_risk_{f_id}", width="stretch"):
                     st.session_state["prefill_risk_finding_id"] = f_id
                     st.session_state["prefill_risk_title"] = f"Risk arising from {fnd['finding_identifier']}: {fnd['title']}"
                     st.session_state["prefill_risk_threat"] = fnd.get("condition", "")
@@ -266,13 +266,14 @@ def _render_confirmed_findings_tab(assessment: Dict[str, Any], findings: List[Di
                     st.session_state["prefill_risk_treatment"] = fnd.get("recommendation", "")
                     st.session_state["prefill_risk_ca_id"] = fnd.get("control_assessment_id")
                     st.session_state["risk_register_action"] = "create"
-                    st.info(f"Finding details pre-filled. Navigate to 'Risk Register' in the sidebar to complete the risk assessment.")
+                    st.session_state["navigation_page"] = "Risk Register"
+                    st.rerun()
 
         with b3:
             if not is_archived:
-                if st.button("Create Corrective Action", key=f"btn_cr_rem_{f_id}", width="stretch"):
+                if st.button("Create Corrective Action →", key=f"btn_cr_rem_{f_id}", width="stretch"):
+                    st.session_state["prefill_rem_finding_id"] = f_id
                     st.session_state["navigation_page"] = "Remediation Tracker"
-                    st.info(f"Navigate to 'Remediation Tracker' in sidebar to create corrective action for {fnd['finding_identifier']}.")
                     st.rerun()
 
         # Phase 5: Display linked corrective actions & closure eligibility
@@ -336,7 +337,13 @@ def _render_confirmed_findings_tab(assessment: Dict[str, Any], findings: List[Di
         # Display linked risks if any
         from services.risk_service import get_assessment_risks, link_finding_to_risk, unlink_finding_from_risk
         all_risks = get_assessment_risks(assessment["id"])
-        linked_risks = [r for r in all_risks if any(lf["id"] == f_id for lf in r.get("linked_findings", []))]
+        f_ident = fnd.get("finding_identifier")
+        def _risk_has_finding(risk_rec: Dict[str, Any]) -> bool:
+            return any(
+                lf.get("id") == f_id or (f_ident and lf.get("finding_identifier") == f_ident)
+                for lf in risk_rec.get("linked_findings", [])
+            )
+        linked_risks = [r for r in all_risks if _risk_has_finding(r)]
 
         with st.expander(f"Associated Risks ({len(linked_risks)})", expanded=False):
             if linked_risks:
@@ -356,7 +363,7 @@ def _render_confirmed_findings_tab(assessment: Dict[str, Any], findings: List[Di
                 st.caption("No risk records currently linked to this finding.")
 
             if not is_archived:
-                unlinked_risks = [r for r in all_risks if not any(lf["id"] == f_id for lf in r.get("linked_findings", []))]
+                unlinked_risks = [r for r in all_risks if not _risk_has_finding(r)]
                 if unlinked_risks:
                     st.markdown("<div style='margin-top: 0.5rem;'><strong>Link Existing Risk:</strong></div>", unsafe_allow_html=True)
                     r_opts = {f"{r['risk_identifier']} – {r['title']}": r["id"] for r in unlinked_risks}
@@ -578,11 +585,17 @@ def _render_working_paper_tab(assessment: Dict[str, Any], findings: List[Dict[st
                 title_edit = st.text_input("Title *", value=fnd["title"])
                 e_col1, e_col2, e_col3 = st.columns(3)
                 with e_col1:
-                    sev_edit = st.selectbox("Severity", options=FINDING_SEVERITIES, index=FINDING_SEVERITIES.index(fnd["severity"]))
+                    sev_val = fnd.get("severity")
+                    sev_idx = FINDING_SEVERITIES.index(sev_val) if sev_val in FINDING_SEVERITIES else 0
+                    sev_edit = st.selectbox("Severity", options=FINDING_SEVERITIES, index=sev_idx)
                 with e_col2:
-                    type_edit = st.selectbox("Type", options=FINDING_TYPES, index=FINDING_TYPES.index(fnd["finding_type"]))
+                    type_val = fnd.get("finding_type")
+                    type_idx = FINDING_TYPES.index(type_val) if type_val in FINDING_TYPES else 0
+                    type_edit = st.selectbox("Type", options=FINDING_TYPES, index=type_idx)
                 with e_col3:
-                    stat_edit = st.selectbox("Status", options=FINDING_STATUSES, index=FINDING_STATUSES.index(fnd["status"]))
+                    stat_val = fnd.get("status")
+                    stat_idx = FINDING_STATUSES.index(stat_val) if stat_val in FINDING_STATUSES else 0
+                    stat_edit = st.selectbox("Status", options=FINDING_STATUSES, index=stat_idx)
 
                 crit_edit = st.text_area("Criteria *", value=fnd["criteria"], height=60)
                 cond_edit = st.text_area("Condition *", value=fnd["condition"], height=70)

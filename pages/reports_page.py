@@ -148,10 +148,12 @@ def render_reports_page() -> None:
                 value=asm.get("lead_assessor") or settings.get("default_preparer", "Lead Assessor")
             )
         with c_conf:
+            default_conf = settings.get("default_confidentiality", "Confidential")
+            conf_idx = CONFIDENTIALITY_LEVELS.index(default_conf) if default_conf in CONFIDENTIALITY_LEVELS else 0
             rep_conf = st.selectbox(
                 "Confidentiality Classification",
                 CONFIDENTIALITY_LEVELS,
-                index=CONFIDENTIALITY_LEVELS.index(settings.get("default_confidentiality", "Confidential"))
+                index=conf_idx,
             )
 
         # Optional section toggles for Complete Assessment Report

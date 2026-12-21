@@ -48,138 +48,91 @@ def render_overview_page():
     active_id = st.session_state.get("active_assessment_id")
     summary = get_dashboard_summary(active_assessment_id=active_id)
 
-    # Top KPI Metrics Row
+    # Top KPI Metrics Row (Executive Snapshot)
     col1, col2, col3, col4 = st.columns(4)
+    ctrl_metrics = summary.get("control_metrics")
+    ev_metrics = summary.get("evidence_metrics")
+    fnd_metrics = summary.get("findings_metrics")
+    tst_metrics = summary.get("test_metrics")
+    rsk_metrics = summary.get("risk_metrics")
+    rem_metrics = summary.get("remediation_metrics")
+    active = summary["active_assessment"]
 
     with col1:
-        render_kpi_card(
-            label="Total Assessments",
-            value=summary["total_assessments"],
-            description="All recorded assessments in database",
-        )
-    with col2:
-        render_kpi_card(
-            label="Active Assessments",
-            value=summary["active_assessments"],
-            description="Assessments currently in flight",
-        )
-    with col3:
-        render_kpi_card(
-            label="Archived Assessments",
-            value=summary["archived_assessments"],
-            description="Historical or retired assessment records",
-        )
-    with col4:
-        active_title = (
-            summary["active_assessment"]["title"]
-            if summary["active_assessment"]
-            else "None Selected"
-        )
-        if len(active_title) > 22:
-            active_title = active_title[:20] + "..."
-        render_kpi_card(
-            label="Active Context",
-            value=active_title,
-            description="Currently selected workspace target",
-        )
-
-    # Active Assessment Details & Pipeline Status
-    c_left, c_right = st.columns([3, 2])
-
-    with c_left:
-        st.markdown(
-            '<div class="grc-card-title">Active Assessment Details</div>',
-            unsafe_allow_html=True,
-        )
-
-        active = summary["active_assessment"]
-        if active:
-            st.markdown(
-                f"""
-                <div class="grc-card" style="margin-bottom: 0;">
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.75rem;">
-                        <div>
-                            <span style="font-size: 1.15rem; font-weight: 700; color: #1F2937;">{active['title']}</span>
-                            <div style="font-size: 0.85rem; color: #6B7280;">{active['organization']} &bull; {active['industry']}</div>
-                        </div>
-                        <div>
-                            {render_status_badge(active['status'])}
-                        </div>
-                    </div>
-                    <div style="font-size: 0.825rem; color: #4B5563; margin-bottom: 0.5rem;">
-                        <strong>Reference:</strong> #{active['id']} &nbsp;|&nbsp;
-                        <strong>Framework:</strong> {active['standard']} &nbsp;|&nbsp;
-                        <strong>Lead Assessor:</strong> {active['lead_assessor']} &nbsp;|&nbsp;
-                        <strong>Assessment Date:</strong> {active['assessment_date']} &nbsp;|&nbsp;
-                        <strong>Last Updated:</strong> {active.get('updated_at', 'N/A')[:19].replace('T', ' ')}
-                    </div>
-                    <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid #E5E7EB;">
-                        <div style="font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 0.25rem;">Defined Scope:</div>
-                        <div style="font-size: 0.85rem; color: #4B5563; background-color: #F9FAFB; padding: 0.5rem 0.75rem; border-radius: 3px; border: 1px solid #F3F4F6;">
-                            {active['scope']}
-                        </div>
-                    </div>
-                    {f'''
-                    <div style="margin-top: 0.5rem;">
-                        <div style="font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 0.25rem;">Objectives:</div>
-                        <div style="font-size: 0.85rem; color: #4B5563; background-color: #F9FAFB; padding: 0.5rem 0.75rem; border-radius: 3px; border: 1px solid #F3F4F6;">
-                            {active['objectives']}
-                        </div>
-                    </div>
-                    ''' if active.get('objectives') else ''}
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+        if active and ctrl_metrics:
+            cov_str = f"{ctrl_metrics['coverage_pct']:.1f}%" if ctrl_metrics["coverage_pct"] is not None else "N/A"
+            render_kpi_card("Assessment Coverage", cov_str, f"{ctrl_metrics['assessed_controls']} of {ctrl_metrics['applicable_controls']} applicable controls")
         else:
-            render_empty_state(
-                title="No Active Assessment Selected",
-                message="Select an active assessment from the left sidebar or Assessment Management to load its contextual workspace.",
-            )
-            if st.button("Load FinCore Technologies Demo Assessment"):
-                demo = create_fincore_demo_assessment()
-                st.session_state["active_assessment_id"] = demo["assessment"]["id"]
-                st.success("Loaded FinCore Technologies demonstration assessment.")
-                st.rerun()
+            render_kpi_card("Total Assessments", summary["total_assessments"], f"{summary['active_assessments']} active · {summary['archived_assessments']} archived")
+    with col2:
+        if active and ctrl_metrics:
+            read_str = f"{ctrl_metrics['weighted_readiness_pct']:.1f}%" if ctrl_metrics["weighted_readiness_pct"] is not None else "N/A"
+            render_kpi_card("Weighted Readiness", read_str, f"{ctrl_metrics['status_counts'].get('Implemented', 0)} implemented · {ctrl_metrics['potential_gaps']} gaps")
+        else:
+            render_kpi_card("Active Assessments", summary["active_assessments"], "Workspaces currently in flight")
+    with col3:
+        if active and fnd_metrics:
+            crit_high_f = fnd_metrics["severity_counts"].get("Critical", 0) + fnd_metrics["severity_counts"].get("High", 0)
+            render_kpi_card("Open Findings", fnd_metrics["open_findings"], f"{crit_high_f} Critical/High · {fnd_metrics['total_findings']} total")
+        else:
+            render_kpi_card("Archived Assessments", summary["archived_assessments"], "Historical or retired records")
+    with col4:
+        if active and rsk_metrics:
+            elev_r = rsk_metrics["critical_risks"] + rsk_metrics["high_risks"]
+            render_kpi_card("Critical / High Risks", elev_r, f"{rsk_metrics['critical_risks']} critical · {rsk_metrics['high_risks']} high residual")
+        else:
+            render_kpi_card("Active Context", "None Selected", "Select or load a workspace")
 
-    with c_right:
+    # Active Assessment Context Card
+    if active:
         st.markdown(
-            '<div class="grc-card-title">Assessment Pipeline Status</div>',
-            unsafe_allow_html=True,
-        )
-
-        status_dist = summary["status_distribution"]
-        all_statuses = ["Draft", "In Progress", "In Review", "Completed", "Archived"]
-
-        st.markdown(
-            """
-            <div class="grc-card" style="margin-bottom: 0;">
-            """,
-            unsafe_allow_html=True,
-        )
-
-        for status_name in all_statuses:
-            count = status_dist.get(status_name, 0)
-            st.markdown(
-                f"""
-                <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid #F3F4F6;">
-                    <span style="font-size: 0.875rem; color: #374151;">{render_status_badge(status_name)}</span>
-                    <span style="font-size: 0.95rem; font-weight: 700; color: #1F2937;">{count}</span>
+            f"""
+            <div class="grc-card" style="padding: 1rem 1.25rem; margin-bottom: 0.75rem;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap;">
+                    <div>
+                        <span style="font-size: 1.05rem; font-weight: 700; color: #1F2937;">{active['title']}</span>
+                        <div style="font-size: 0.825rem; color: #6B7280; margin-top: 0.15rem;">
+                            {active['organization']} &bull; {active['industry']} &bull; Ref #{active['id']} &bull; {active['standard']} &bull; Lead: {active['lead_assessor']}
+                        </div>
+                    </div>
+                    <div>{render_status_badge(active['status'])}</div>
                 </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-        st.markdown(
-            """
+                <div style="margin-top: 0.6rem; font-size: 0.81rem; color: #4B5563;">
+                    <strong>Scope:</strong> {active['scope']}
+                    {f" &nbsp;|&nbsp; <strong>Updated:</strong> {active.get('updated_at', 'N/A')[:10]}" if active.get('updated_at') else ""}
+                </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    st.markdown("<hr/>", unsafe_allow_html=True)
+        # One-click Audit Lifecycle Quick-Navigation Bar
+        qn_labels = [
+            ("Controls →", "ISO 27001 Control Assessment"),
+            ("Evidence →", "Evidence Management"),
+            ("Findings →", "Gap Analysis"),
+            ("Risk Register →", "Risk Register"),
+            ("Remediation →", "Remediation Tracker"),
+            ("Reports →", "Assessment Reports"),
+        ]
+        qn_cols = st.columns(len(qn_labels))
+        for col, (lbl, target_mod) in zip(qn_cols, qn_labels):
+            with col:
+                if st.button(lbl, key=f"qn_{target_mod}", width="stretch"):
+                    st.session_state["navigation_page"] = target_mod
+                    st.rerun()
+    else:
+        render_empty_state(
+            title="No Active Assessment Selected",
+            message="Select an active assessment from the left sidebar or load the sample FinCore Technologies dataset to explore the full ISMS lifecycle.",
+        )
+        if st.button("Load FinCore Technologies Demo Assessment", type="primary"):
+            demo = create_fincore_demo_assessment()
+            st.session_state["active_assessment_id"] = demo["assessment"]["id"]
+            st.success("Loaded FinCore Technologies demonstration assessment.")
+            st.rerun()
 
-    # EXECUTIVE MANAGEMENT ATTENTION ITEMS
+    # Executive Management Attention Items (compact, scannable)
     attention = summary.get("management_attention")
     if active and attention:
         crit_r = attention.get("critical_residual_risks", [])
@@ -191,358 +144,204 @@ def render_overview_page():
 
         total_attention = len(crit_r) + len(high_r) + len(crit_f) + len(overdue_rem) + (1 if integ_warn > 0 else 0) + (1 if overdue_rev > 0 else 0)
         if total_attention > 0:
-            st.markdown('<div class="grc-card-title">⚠️ Executive Management Attention Items</div>', unsafe_allow_html=True)
-            att_cols = st.columns([1, 1])
-            with att_cols[0]:
-                if crit_r:
+            with st.expander(f"Management Attention Required ({total_attention} item{'s' if total_attention != 1 else ''})", expanded=True):
+                att_cols = st.columns([1, 1])
+                with att_cols[0]:
                     for r in crit_r:
-                        st.error(f"**Critical Residual Risk:** #{r.get('risk_identifier')} – {r.get('title')} (Residual Score: {r.get('residual_risk_score')})")
-                if high_r:
+                        st.error(f"**Critical Risk:** {r.get('risk_identifier')} – {r.get('title')} (Score: {r.get('residual_risk_score')})")
                     for r in high_r:
-                        st.warning(f"**High Residual Risk:** #{r.get('risk_identifier')} – {r.get('title')} (Residual Score: {r.get('residual_risk_score')})")
-                if crit_f:
+                        st.warning(f"**High Risk:** {r.get('risk_identifier')} – {r.get('title')} (Score: {r.get('residual_risk_score')})")
                     for f in crit_f:
-                        st.error(f"**Open {f.get('severity')} Finding:** #{f.get('finding_identifier')} – {f.get('title')}")
-            with att_cols[1]:
-                if overdue_rem:
+                        st.error(f"**Open {f.get('severity')} Finding:** {f.get('finding_identifier')} – {f.get('title')}")
+                with att_cols[1]:
                     for a in overdue_rem:
-                        st.error(f"**Overdue Remediation:** #{a.get('remediation_identifier')} – {a.get('action_title')} (Target: {a.get('target_date')})")
-                if overdue_rev > 0:
-                    st.warning(f"**Overdue Risk Reviews:** {overdue_rev} risk scenario(s) have passed their scheduled review date.")
-                if integ_warn > 0:
-                    st.error(f"**Evidence Integrity Discrepancies:** {integ_warn} artifact(s) have hash mismatches or missing storage files.")
-            st.markdown("<hr/>", unsafe_allow_html=True)
+                        st.error(f"**Overdue Action:** {a.get('remediation_identifier')} – {a.get('action_title')} (Due: {a.get('target_date')})")
+                    if overdue_rev > 0:
+                        st.warning(f"**Overdue Risk Reviews:** {overdue_rev} risk(s) past scheduled review date.")
+                    if integ_warn > 0:
+                        st.error(f"**Evidence Integrity Alerts:** {integ_warn} file(s) with hash mismatch or missing.")
 
-    # PHASE 2: CONTROL READINESS & COMPLIANCE TELEMETRY
-    st.markdown(
-        '<div class="grc-card-title">ISO/IEC 27001:2022 Control Implementation Posture (Selected 20 Controls)</div>',
-        unsafe_allow_html=True,
-    )
+    st.markdown("<div style='margin-top: 0.75rem;'></div>", unsafe_allow_html=True)
 
-    ctrl_metrics = summary.get("control_metrics")
-    if ctrl_metrics and active:
-        # Control KPI row
-        k1, k2, k3, k4, k5, k6, k7 = st.columns(7)
-        with k1:
-            render_kpi_card(
-                label="Selected Controls",
-                value=f"{ctrl_metrics['total_controls']}",
-                description="Annex A subset",
-            )
-        with k2:
-            cov_str = (
-                f"{ctrl_metrics['coverage_pct']:.1f}%"
-                if ctrl_metrics["coverage_pct"] is not None
-                else "N/A"
-            )
-            render_kpi_card(
-                label="Coverage",
-                value=cov_str,
-                description=f"{ctrl_metrics['assessed_controls']} / {ctrl_metrics['applicable_controls']} assessed",
-            )
-        with k3:
-            read_str = (
-                f"{ctrl_metrics['weighted_readiness_pct']:.1f}%"
-                if ctrl_metrics["weighted_readiness_pct"] is not None
-                else "N/A"
-            )
-            render_kpi_card(
-                label="Weighted Readiness",
-                value=read_str,
-                description="Assessed controls score",
-            )
-        with k4:
-            render_kpi_card(
-                label="Implemented",
-                value=ctrl_metrics["status_counts"].get("Implemented", 0),
-                description="Full conformity",
-            )
-        with k5:
-            render_kpi_card(
-                label="Potential Gaps",
-                value=ctrl_metrics["potential_gaps"],
-                description="Partial + Not Impl.",
-            )
-        with k6:
-            render_kpi_card(
-                label="Pending",
-                value=ctrl_metrics["pending_controls"],
-                description="Not assessed yet",
-            )
-        with k7:
-            render_kpi_card(
-                label="Not Applicable",
-                value=ctrl_metrics["status_counts"].get("Not Applicable", 0),
-                description="Out of scope",
+    # Focused, easy-to-scan auditor tabs (no giant scrolling wall)
+    tab_ctrl, tab_ev, tab_risk, tab_rem, tab_act = st.tabs([
+        "Controls & Readiness",
+        "Evidence & Findings",
+        "Risk Exposure",
+        "Remediation & Deadlines",
+        "Activity & Pipeline",
+    ])
+
+    with tab_ctrl:
+        if ctrl_metrics and active:
+            k1, k2, k3, k4, k5 = st.columns(5)
+            with k1:
+                render_kpi_card("Selected", f"{ctrl_metrics['total_controls']}", "Annex A subset")
+            with k2:
+                render_kpi_card("Implemented", ctrl_metrics["status_counts"].get("Implemented", 0), "Full implementation")
+            with k3:
+                render_kpi_card("Potential Gaps", ctrl_metrics["potential_gaps"], "Partial + Not Impl.")
+            with k4:
+                render_kpi_card("Pending", ctrl_metrics["pending_controls"], "Not assessed yet")
+            with k5:
+                render_kpi_card("Not Applicable", ctrl_metrics["status_counts"].get("Not Applicable", 0), "Out of scope")
+
+            g1, g2 = st.columns([1, 1])
+            with g1:
+                _render_status_donut_chart(ctrl_metrics["status_counts"])
+            with g2:
+                _render_category_progress_chart(ctrl_metrics["category_summary"])
+
+            _render_category_readiness_bar(ctrl_metrics["category_summary"])
+        else:
+            render_empty_state(
+                title="No Control Evaluations Available",
+                message="Select an active assessment to view control implementation posture.",
             )
 
-        # Plotly Visualizations Row
-        st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
-        g1, g2 = st.columns([1, 1])
+    with tab_ev:
+        if active and (ev_metrics or fnd_metrics or tst_metrics):
+            p3_col1, p3_col2, p3_col3, p3_col4, p3_col5 = st.columns(5)
+            with p3_col1:
+                tot_ev = ev_metrics["total_evidence"] if ev_metrics else 0
+                acc_ev = ev_metrics["review_counts"].get("Accepted", 0) if ev_metrics else 0
+                render_kpi_card("Evidence Records", f"{tot_ev}", f"{acc_ev} accepted")
+            with p3_col2:
+                integ_errs = ev_metrics["integrity_issues"] if ev_metrics else 0
+                render_kpi_card("Integrity Alerts", f"{integ_errs}", "Mismatch / missing" if integ_errs > 0 else "All files intact")
+            with p3_col3:
+                tot_tests = tst_metrics["total_tests"] if tst_metrics else 0
+                pass_tests = tst_metrics["pass_count"] if tst_metrics else 0
+                fail_tests = tst_metrics["fail_count"] if tst_metrics else 0
+                render_kpi_card("Control Tests", f"{tot_tests}", f"{pass_tests} Pass · {fail_tests} Fail")
+            with p3_col4:
+                tot_fnd = fnd_metrics["total_findings"] if fnd_metrics else 0
+                open_fnd = fnd_metrics["open_findings"] if fnd_metrics else 0
+                render_kpi_card("Formal Findings", f"{tot_fnd}", f"{open_fnd} open")
+            with p3_col5:
+                crit_high = (
+                    (fnd_metrics["severity_counts"].get("Critical", 0) + fnd_metrics["severity_counts"].get("High", 0))
+                    if fnd_metrics
+                    else 0
+                )
+                render_kpi_card("Critical & High", f"{crit_high}", "Elevated findings")
 
-        with g1:
-            _render_status_donut_chart(ctrl_metrics["status_counts"])
-
-        with g2:
-            _render_category_progress_chart(ctrl_metrics["category_summary"])
-
-        # Category Readiness Score Bar Chart
-        st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
-        _render_category_readiness_bar(ctrl_metrics["category_summary"])
-
-    else:
-        render_empty_state(
-            title="No Control Evaluations Available",
-            message="Select an active assessment to view control implementation posture, or navigate to ISO 27001 Control Assessment to evaluate controls.",
-        )
-
-    st.markdown("<hr/>", unsafe_allow_html=True)
-
-    # PHASE 3: AUDIT EVIDENCE, TESTING & FINDINGS ASSURANCE
-    ev_metrics = summary.get("evidence_metrics")
-    fnd_metrics = summary.get("findings_metrics")
-    tst_metrics = summary.get("test_metrics")
-
-    if active and (ev_metrics or fnd_metrics or tst_metrics):
-        st.markdown(
-            '<div class="grc-card-title">Audit Evidence, Control Testing & Formal Findings</div>',
-            unsafe_allow_html=True,
-        )
-
-        p3_col1, p3_col2, p3_col3, p3_col4, p3_col5 = st.columns(5)
-        with p3_col1:
-            tot_ev = ev_metrics["total_evidence"] if ev_metrics else 0
-            acc_ev = ev_metrics["review_counts"].get("Accepted", 0) if ev_metrics else 0
-            render_kpi_card(
-                label="Evidence Records",
-                value=f"{tot_ev}",
-                description=f"{acc_ev} accepted by auditor",
-            )
-        with p3_col2:
-            integ_errs = ev_metrics["integrity_issues"] if ev_metrics else 0
-            render_kpi_card(
-                label="Integrity Alerts",
-                value=f"{integ_errs}",
-                description="SHA-256 mismatch or missing" if integ_errs > 0 else "All local files intact",
-            )
-        with p3_col3:
-            tot_tests = tst_metrics["total_tests"] if tst_metrics else 0
-            pass_tests = tst_metrics["pass_count"] if tst_metrics else 0
-            fail_tests = tst_metrics["fail_count"] if tst_metrics else 0
-            render_kpi_card(
-                label="Control Tests",
-                value=f"{tot_tests}",
-                description=f"{pass_tests} Pass &bull; {fail_tests} Fail",
-            )
-        with p3_col4:
-            tot_fnd = fnd_metrics["total_findings"] if fnd_metrics else 0
-            open_fnd = fnd_metrics["open_findings"] if fnd_metrics else 0
-            render_kpi_card(
-                label="Formal Findings",
-                value=f"{tot_fnd}",
-                description=f"{open_fnd} open / actionable",
-            )
-        with p3_col5:
-            crit_high = (
-                (fnd_metrics["severity_counts"].get("Critical", 0) + fnd_metrics["severity_counts"].get("High", 0))
-                if fnd_metrics
-                else 0
-            )
-            render_kpi_card(
-                label="Critical & High",
-                value=f"{crit_high}",
-                description="Elevated risk non-conformities",
+            ef1, ef2 = st.columns([1, 1])
+            with ef1:
+                _render_findings_severity_chart(fnd_metrics["severity_counts"] if fnd_metrics else {})
+            with ef2:
+                _render_evidence_status_chart(ev_metrics["review_counts"] if ev_metrics else {})
+        else:
+            render_empty_state(
+                title="No Evidence or Findings Yet",
+                message="Upload evidence or record control tests to view assurance metrics.",
             )
 
-        st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
-        ef1, ef2 = st.columns([1, 1])
+    with tab_risk:
+        if active and rsk_metrics and rsk_metrics["total_risks"] > 0:
+            p4_c1, p4_c2, p4_c3, p4_c4, p4_c5 = st.columns(5)
+            with p4_c1:
+                render_kpi_card("Total Risks", f"{rsk_metrics['total_risks']}", "Active scenarios")
+            with p4_c2:
+                render_kpi_card("Critical Residual", f"{rsk_metrics['critical_risks']}", "Score 20–25")
+            with p4_c3:
+                render_kpi_card("High Residual", f"{rsk_metrics['high_risks']}", "Score 12–19")
+            with p4_c4:
+                render_kpi_card("Accepted", f"{rsk_metrics['accepted_risks']}", "Approved decisions")
+            with p4_c5:
+                render_kpi_card("Overdue Reviews", f"{rsk_metrics['overdue_reviews']}", "Past review date" if rsk_metrics['overdue_reviews'] > 0 else "Current")
 
-        with ef1:
-            _render_findings_severity_chart(fnd_metrics["severity_counts"] if fnd_metrics else {})
+            if summary.get("risk_comparison"):
+                rc_left, rc_right = st.columns([1, 1])
+                with rc_left:
+                    _render_risk_comparison_bar(summary["risk_comparison"])
+                with rc_right:
+                    _render_residual_heatmap(summary.get("residual_heatmap"))
 
-        with ef2:
-            _render_evidence_status_chart(ev_metrics["review_counts"] if ev_metrics else {})
-
-        st.markdown("<hr/>", unsafe_allow_html=True)
-
-    # PHASE 4: RISK MANAGEMENT & RESIDUAL EXPOSURE TELEMETRY
-    rsk_metrics = summary.get("risk_metrics")
-    if active and rsk_metrics and rsk_metrics["total_risks"] > 0:
-        st.markdown(
-            '<div class="grc-card-title">Information Security Risk Posture (Residual Exposure)</div>',
-            unsafe_allow_html=True,
-        )
-
-        p4_c1, p4_c2, p4_c3, p4_c4, p4_c5, p4_c6 = st.columns(6)
-        with p4_c1:
-            render_kpi_card(
-                label="Total Risks",
-                value=f"{rsk_metrics['total_risks']}",
-                description="Identified risk scenarios",
-            )
-        with p4_c2:
-            render_kpi_card(
-                label="Critical Residual",
-                value=f"{rsk_metrics['critical_risks']}",
-                description="Score 20-25 (Urgent)",
-            )
-        with p4_c3:
-            render_kpi_card(
-                label="High Residual",
-                value=f"{rsk_metrics['high_risks']}",
-                description="Score 12-19 (Elevated)",
-            )
-        with p4_c4:
-            render_kpi_card(
-                label="Medium / Low",
-                value=f"{rsk_metrics['medium_risks'] + rsk_metrics['low_risks']}",
-                description="Managed exposure",
-            )
-        with p4_c5:
-            render_kpi_card(
-                label="Accepted Risks",
-                value=f"{rsk_metrics['accepted_risks']}",
-                description="Approved decisions",
-            )
-        with p4_c6:
-            render_kpi_card(
-                label="Overdue Reviews",
-                value=f"{rsk_metrics['overdue_reviews']}",
-                description="Review date expired" if rsk_metrics['overdue_reviews'] > 0 else "All reviews current",
+            rf1, rf2 = st.columns([1, 1])
+            with rf1:
+                _render_risk_severity_bar(rsk_metrics)
+            with rf2:
+                _render_treatment_donut_chart(rsk_metrics["treatment_counts"])
+        else:
+            render_empty_state(
+                title="No Risks Registered Yet",
+                message="Create risks in the Risk Register or promote confirmed findings to visualize exposure.",
             )
 
-        st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
-        rf1, rf2 = st.columns([1, 1])
+    with tab_rem:
+        if rem_metrics and active and rem_metrics["total_actions"] > 0:
+            p5_c1, p5_c2, p5_c3, p5_c4, p5_c5 = st.columns(5)
+            with p5_c1:
+                render_kpi_card("Total Actions", f"{rem_metrics['total_actions']}", "Registered actions")
+            with p5_c2:
+                render_kpi_card("In Progress", f"{rem_metrics['in_progress']}", f"{rem_metrics['open']} open")
+            with p5_c3:
+                render_kpi_card("Awaiting Verif.", f"{rem_metrics['awaiting_verification']}", "Ready to verify")
+            with p5_c4:
+                render_kpi_card("Overdue", f"{rem_metrics['overdue']}", "Past deadline" if rem_metrics['overdue'] > 0 else "On schedule")
+            with p5_c5:
+                rate_str = f"{rem_metrics['verified_closure_rate']:.1f}%" if rem_metrics['verified_closure_rate'] is not None else "N/A"
+                render_kpi_card("Closure Rate", rate_str, f"{rem_metrics['closed']} verified closed")
 
-        with rf1:
-            _render_risk_severity_bar(rsk_metrics)
+            rem_f1, rem_f2 = st.columns([1, 1])
+            with rem_f1:
+                _render_remediation_status_donut(rem_metrics["status_counts"])
+            with rem_f2:
+                _render_remediation_priority_bar(rem_metrics["priority_counts"])
 
-        with rf2:
-            _render_treatment_donut_chart(rsk_metrics["treatment_counts"])
-
-        # Three-tier comparison bar chart & inline 5x5 residual heatmap
-        if summary.get("risk_comparison"):
-            st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
-            rc_left, rc_right = st.columns([1, 1])
-            with rc_left:
-                _render_risk_comparison_bar(summary["risk_comparison"])
-            with rc_right:
-                _render_residual_heatmap(summary.get("residual_heatmap"))
-
-        st.markdown("<hr/>", unsafe_allow_html=True)
-
-    # PHASE 5: REMEDIATION & CORRECTIVE ACTION TELEMETRY
-    rem_metrics = summary.get("remediation_metrics")
-    if rem_metrics and active:
-        st.markdown(
-            '<div class="grc-card-title">Corrective Actions & Remediation Telemetry</div>',
-            unsafe_allow_html=True,
-        )
-
-        p5_c1, p5_c2, p5_c3, p5_c4, p5_c5, p5_c6, p5_c7 = st.columns(7)
-        with p5_c1:
-            render_kpi_card(
-                label="Total Actions",
-                value=f"{rem_metrics['total_actions']}",
-                description="Registered actions",
-            )
-        with p5_c2:
-            render_kpi_card(
-                label="Open",
-                value=f"{rem_metrics['open']}",
-                description="Awaiting start",
-            )
-        with p5_c3:
-            render_kpi_card(
-                label="In Progress",
-                value=f"{rem_metrics['in_progress']}",
-                description="Under treatment",
-            )
-        with p5_c4:
-            render_kpi_card(
-                label="Awaiting Verif",
-                value=f"{rem_metrics['awaiting_verification']}",
-                description="Completed 100%",
-            )
-        with p5_c5:
-            render_kpi_card(
-                label="Closed",
-                value=f"{rem_metrics['closed']}",
-                description="Verified effective",
-            )
-        with p5_c6:
-            render_kpi_card(
-                label="Overdue",
-                value=f"{rem_metrics['overdue']}",
-                description="Target date expired" if rem_metrics['overdue'] > 0 else "All on schedule",
-            )
-        with p5_c7:
-            rate_str = f"{rem_metrics['verified_closure_rate']:.1f}%" if rem_metrics['verified_closure_rate'] is not None else "N/A"
-            render_kpi_card(
-                label="Closure Rate",
-                value=rate_str,
-                description="Verified / Active",
+            if summary.get("upcoming_deadlines"):
+                _render_upcoming_deadlines_table(summary["upcoming_deadlines"])
+        else:
+            render_empty_state(
+                title="No Corrective Actions Yet",
+                message="Track findings and risk treatments in the Remediation Tracker to monitor deadlines and closure.",
             )
 
-        st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
-        rem_f1, rem_f2 = st.columns([1, 1])
-        with rem_f1:
-            _render_remediation_status_donut(rem_metrics["status_counts"])
-        with rem_f2:
-            _render_remediation_priority_bar(rem_metrics["priority_counts"])
+    with tab_act:
+        act_left, act_right = st.columns([3, 1])
+        with act_left:
+            st.markdown("**Recent Assessment Activity**")
+            activities = summary["recent_activities"]
+            if activities:
+                configured_tz = get_app_settings().get("default_timezone", "UTC")
+                rows = []
+                for act in activities:
+                    time_str = _format_timestamp_tz(act["timestamp"], configured_tz)
+                    ctrl_ref = act.get("control_reference") or "-"
+                    rows.append(
+                        {
+                            "Timestamp": time_str,
+                            "Control Ref": ctrl_ref,
+                            "Event": act["event_type"].replace("ASSESSMENT_", "").replace("CONTROL_", "").replace("_", " ").title(),
+                            "Description": act["description"],
+                            "Actor": act["actor"],
+                        }
+                    )
+                st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+            else:
+                render_empty_state(
+                    title="No Activity Logged Yet",
+                    message="Lifecycle and evaluation events will appear here automatically.",
+                )
+        with act_right:
+            st.markdown("**Workspace Pipeline**")
+            status_dist = summary["status_distribution"]
+            pipeline_html = '<div class="grc-card" style="padding: 0.9rem 1rem;">'
+            for status_name in ["Draft", "In Progress", "In Review", "Completed", "Archived"]:
+                count = status_dist.get(status_name, 0)
+                pipeline_html += (
+                    f'<div style="display: flex; justify-content: space-between; align-items: center; '
+                    f'padding: 0.38rem 0; border-bottom: 1px solid #F3F4F6;">'
+                    f'{render_status_badge(status_name)}'
+                    f'<span style="font-size: 0.92rem; font-weight: 700; color: #1F2937;">{count}</span>'
+                    f'</div>'
+                )
+            pipeline_html += '</div>'
+            st.markdown(pipeline_html, unsafe_allow_html=True)
 
-        # Upcoming Deadlines Table
-        if summary.get("upcoming_deadlines"):
-            st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
-            _render_upcoming_deadlines_table(summary["upcoming_deadlines"])
-
-        st.markdown("<hr/>", unsafe_allow_html=True)
-
-    # Activity Stream Row
-    st.markdown(
-        '<div class="grc-card-title">Recent Assessment Activity</div>',
-        unsafe_allow_html=True,
-    )
-
-    activities = summary["recent_activities"]
-    if activities:
-        configured_tz = get_app_settings().get("default_timezone", "UTC")
-        rows = []
-        for act in activities:
-            time_str = _format_timestamp_tz(act["timestamp"], configured_tz)
-            ctrl_ref = act.get("control_reference") or "-"
-            rows.append(
-                {
-                    "Timestamp": time_str,
-                    "Assessment": act.get("assessment_title")
-                    or f"ID #{act.get('assessment_id')}",
-                    "Control Ref": ctrl_ref,
-                    "Event": act["event_type"].replace("ASSESSMENT_", "").replace("CONTROL_", "").title(),
-                    "Description": act["description"],
-                    "Actor": act["actor"],
-                }
-            )
-
-        df_activity = pd.DataFrame(rows)
-        st.dataframe(
-            df_activity,
-            width="stretch",
-            hide_index=True,
-        )
-    else:
-        render_empty_state(
-            title="No Activity Logged Yet",
-            message="Assessment lifecycle and control evaluation events will automatically appear in this feed.",
-        )
-
-    # Subsequent Modules Notice
-    st.markdown(
-        """
-        <div style="margin-top: 1.5rem; padding: 0.85rem 1rem; background-color: #FFFFFF; border: 1px dashed #D1D5DB; border-radius: 4px; font-size: 0.825rem; color: #6B7280;">
-            <strong>AuditSphere v0.6.0 (Phase 6):</strong> Executive Dashboard consolidation, 7-Type ReportLab PDF generation, cryptographic artifact integrity verification, report versioning, and CSV exports are operational across all modules. In compliance with strict GRC integrity standards, no artificial or mock percentages are displayed.
-        </div>
-        """,
-        unsafe_allow_html=True,
+    st.caption(
+        "AuditSphere v0.6.0 · Educational ISO/IEC 27001:2022 simulation · All metrics are calculated directly from SQLite records (no synthetic percentages)."
     )
 
 
