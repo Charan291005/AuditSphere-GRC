@@ -327,8 +327,13 @@ def verify_evidence_integrity(evidence_id: int, storage_dir: Optional[Path] = No
             (new_status, now_iso, now_iso, evidence_id),
         )
 
-    # Log activity if mismatch or verification completed
-    event_type = "EVIDENCE_INTEGRITY_MISMATCH" if new_status == "Hash mismatch" else "EVIDENCE_INTEGRITY_VERIFIED"
+    # Log activity with accurate event type for every verification outcome
+    if new_status == "Hash mismatch":
+        event_type = "EVIDENCE_INTEGRITY_MISMATCH"
+    elif new_status == "File missing":
+        event_type = "EVIDENCE_INTEGRITY_MISSING"
+    else:
+        event_type = "EVIDENCE_INTEGRITY_VERIFIED"
     log_activity(
         assessment_id=ev["assessment_id"],
         event_type=event_type,

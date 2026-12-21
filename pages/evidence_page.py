@@ -143,6 +143,20 @@ def _render_repository_tab(assessment: Dict[str, Any], all_evidence: List[Dict[s
         include_archived=include_archived,
     )
 
+    # Render one-shot post-rerun feedback banners (so st.rerun doesn't wipe them!)
+    fb = st.session_state.pop("ev_integrity_feedback", None)
+    if fb:
+        if fb["status"] == "Verified":
+            st.success(fb["message"])
+        elif fb["status"] == "Hash mismatch":
+            st.error(fb["message"])
+        else:
+            st.error(fb["message"])
+
+    arch_fb = st.session_state.pop("ev_archive_feedback", None)
+    if arch_fb:
+        st.success(arch_fb)
+
     st.markdown(f"**Found {len(filtered)} evidence artifact(s)**")
 
     if not filtered:
@@ -192,6 +206,7 @@ def _render_repository_tab(assessment: Dict[str, Any], all_evidence: List[Dict[s
                     </div>
                     <div>
                         Uploaded: <strong>{ev['uploaded_at'][:10]}</strong> by {ev['uploaded_by']}
+                        {f" &bull; Checked: <strong>{ev['integrity_verified_at'][:16].replace('T', ' ')} UTC</strong>" if ev.get('integrity_verified_at') else ""}
                     </div>
                 </div>
             </div>
@@ -209,14 +224,32 @@ def _render_repository_tab(assessment: Dict[str, Any], all_evidence: List[Dict[s
 
         with b2:
             if st.button("Verify Integrity", key=f"btn_chk_{ev_id}", width="stretch"):
-                res = verify_evidence_integrity(ev_id)
-                status = res["integrity_status"]
-                if status == "Verified":
-                    st.success(f"{ev['evidence_identifier']}: Cryptographic SHA-256 hash verified successfully!")
-                elif status == "Hash mismatch":
-                    st.error(f"{ev['evidence_identifier']}: INTEGRITY MISMATCH! File contents on disk differ from original.")
-                else:
-                    st.error(f"{ev['evidence_identifier']}: File could not be found on storage disk.")
+                try:
+                    res = verify_evidence_integrity(ev_id)
+                    status = res["integrity_status"]
+                    verified_ts = (res.get("integrity_verified_at") or "")[:19].replace("T", " ")
+                    hash_short = (res.get("sha256_hash") or res.get("file_hash") or "")[:16]
+                    if status == "Verified":
+                        msg = (
+                            f"**{ev['evidence_identifier']} — Verified:** SHA-256 hash matches original "
+                            f"(`{hash_short}...`) at {verified_ts} UTC."
+                        )
+                    elif status == "Hash mismatch":
+                        msg = (
+                            f"**{ev['evidence_identifier']} — HASH MISMATCH:** File contents on disk differ "
+                            f"from recorded SHA-256 (`{hash_short}...`)! Checked at {verified_ts} UTC."
+                        )
+                    else:
+                        msg = (
+                            f"**{ev['evidence_identifier']} — FILE MISSING:** Stored artifact could not be found "
+                            f"on disk at {verified_ts} UTC."
+                        )
+                    st.session_state["ev_integrity_feedback"] = {"status": status, "message": msg}
+                except Exception as ex:
+                    st.session_state["ev_integrity_feedback"] = {
+                        "status": "Error",
+                        "message": f"**{ev['evidence_identifier']} — Integrity Check Error:** {ex}",
+                    }
                 st.rerun()
 
         with b3:
@@ -237,7 +270,7 @@ def _render_repository_tab(assessment: Dict[str, Any], all_evidence: List[Dict[s
             if not is_archived and not ev.get("is_archived"):
                 if st.button("Archive File", key=f"btn_arch_{ev_id}"):
                     archive_evidence(ev_id)
-                    st.success(f"Archived {ev['evidence_identifier']}.")
+                    st.session_state["ev_archive_feedback"] = f"Archived {ev['evidence_identifier']}."
                     st.rerun()
 
         st.markdown("<div style='margin-bottom: 0.5rem;'></div>", unsafe_allow_html=True)
