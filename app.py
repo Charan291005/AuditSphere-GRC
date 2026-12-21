@@ -79,8 +79,11 @@ with st.sidebar:
     st.markdown(
         """
         <div class="sidebar-brand">
-            <div class="sidebar-brand-title">🛡️ AuditSphere</div>
-            <div class="sidebar-brand-sub">ISMS GRC Platform &bull; ISO 27001:2022</div>
+            <div class="sidebar-brand-mark">AS</div>
+            <div>
+                <div class="sidebar-brand-title">AuditSphere</div>
+                <div class="sidebar-brand-sub">ISMS GRC &bull; ISO 27001:2022</div>
+            </div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -135,12 +138,17 @@ with st.sidebar:
     else:
         st.markdown(
             """
-            <div style="font-size: 0.775rem; color: #9CA3AF; background: #F9FAFB; padding: 0.5rem; border-radius: 3px; border: 1px solid #E5E7EB; margin-bottom: 1rem;">
-                No assessments found in database. Create your first assessment in Assessment Management.
+            <div style="font-size: 0.775rem; color: #6B7280; background: #F9FAFB; padding: 0.55rem 0.65rem; border-radius: 4px; border: 1px solid #E5E7EB; margin-bottom: 0.5rem;">
+                No assessments yet. Create one in Assessment Management or load the sample dataset.
             </div>
             """,
             unsafe_allow_html=True,
         )
+        if st.button("Load Demo Data (FinCore)", width="stretch", type="primary", key="sidebar_load_demo"):
+            from services.control_service import create_fincore_demo_assessment
+            demo = create_fincore_demo_assessment()
+            st.session_state["active_assessment_id"] = demo["assessment"]["id"]
+            st.rerun()
 
     st.markdown("<hr style='margin: 0.5rem 0 1rem 0;' />", unsafe_allow_html=True)
 

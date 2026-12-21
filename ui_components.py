@@ -25,9 +25,24 @@ def inject_custom_styles():
     st.markdown(
         """
         <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
         /* Base typography and background */
         html, body, [class*="css"] {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            color: #1F2937;
+        }
+
+        /* Clean main workspace layout */
+        .block-container {
+            padding-top: 2rem !important;
+            padding-bottom: 3rem !important;
+            max-width: 1320px;
+        }
+
+        /* Typography hierarchy */
+        h1, h2, h3 {
+            letter-spacing: -0.02em;
             color: #1F2937;
         }
 
@@ -35,49 +50,124 @@ def inject_custom_styles():
         header[data-testid="stHeader"] {
             background-color: #FFFFFF;
             border-bottom: 1px solid #E5E7EB;
+            height: 3rem;
         }
 
         /* Sidebar Styling */
         section[data-testid="stSidebar"] {
             background-color: #FFFFFF;
             border-right: 1px solid #E5E7EB;
-            padding-top: 1rem;
+        }
+        section[data-testid="stSidebar"] > div:first-child {
+            padding-top: 1.1rem;
         }
 
-        /* Sidebar brand logo & title */
+        /* Sidebar brand lockup */
         .sidebar-brand {
-            padding: 0.5rem 0.25rem 1rem 0.25rem;
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            padding: 0.25rem 0.1rem 1rem 0.1rem;
             border-bottom: 1px solid #E5E7EB;
-            margin-bottom: 1.25rem;
+            margin-bottom: 1.1rem;
+        }
+        .sidebar-brand-mark {
+            width: 34px;
+            height: 34px;
+            border-radius: 4px;
+            background-color: #751C35;
+            color: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 0.85rem;
+            letter-spacing: 0.03em;
+            flex-shrink: 0;
         }
         .sidebar-brand-title {
-            color: #751C35;
-            font-size: 1.35rem;
+            color: #1F2937;
+            font-size: 1.15rem;
             font-weight: 700;
             letter-spacing: -0.025em;
             margin: 0;
-            line-height: 1.2;
+            line-height: 1.15;
         }
         .sidebar-brand-sub {
             color: #6B7280;
-            font-size: 0.75rem;
-            font-weight: 500;
-            margin-top: 0.2rem;
+            font-size: 0.68rem;
+            font-weight: 600;
+            margin-top: 0.15rem;
             text-transform: uppercase;
             letter-spacing: 0.05em;
+        }
+
+        /* Sidebar Navigation Menu (styled radio items) */
+        section[data-testid="stSidebar"] div[role="radiogroup"] {
+            gap: 0.2rem;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] > label {
+            padding: 0.45rem 0.65rem !important;
+            border-radius: 4px;
+            border-left: 3px solid transparent;
+            cursor: pointer;
+            transition: background-color 0.12s ease, border-color 0.12s ease;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
+            background-color: #F7F8FA;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
+            background-color: #FAF2F4;
+            border-left: 3px solid #751C35;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p {
+            color: #751C35 !important;
+            font-weight: 600 !important;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] > label p {
+            font-size: 0.855rem !important;
+            color: #374151;
+            margin: 0;
+        }
+        /* Hide raw radio dot inside sidebar nav for clean enterprise menu look */
+        section[data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child {
+            display: none;
+        }
+
+        /* Tabs styling */
+        div[data-baseweb="tab-list"] {
+            gap: 0.25rem;
+            border-bottom: 1px solid #E5E7EB;
+        }
+        button[data-baseweb="tab"] {
+            padding: 0.55rem 0.9rem !important;
+            font-size: 0.86rem !important;
+            font-weight: 500 !important;
+            color: #6B7280 !important;
+            border-bottom: 2px solid transparent !important;
+        }
+        button[data-baseweb="tab"][aria-selected="true"] {
+            color: #751C35 !important;
+            font-weight: 600 !important;
+            border-bottom: 2px solid #751C35 !important;
         }
 
         /* Metric cards */
         .grc-kpi-card {
             background-color: #FFFFFF;
             border: 1px solid #E5E7EB;
+            border-top: 2px solid #751C35;
             border-radius: 4px;
-            padding: 1.25rem;
-            margin-bottom: 1rem;
-            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+            padding: 1.05rem 1.15rem;
+            margin-bottom: 0.95rem;
+            min-height: 106px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
         }
         .grc-kpi-label {
-            font-size: 0.8rem;
+            font-size: 0.72rem;
             font-weight: 600;
             color: #6B7280;
             text-transform: uppercase;
@@ -85,14 +175,15 @@ def inject_custom_styles():
             margin-bottom: 0.35rem;
         }
         .grc-kpi-value {
-            font-size: 1.85rem;
+            font-size: 1.65rem;
             font-weight: 700;
             color: #1F2937;
-            line-height: 1.1;
+            line-height: 1.15;
+            font-variant-numeric: tabular-nums;
         }
         .grc-kpi-desc {
-            font-size: 0.75rem;
-            color: #9CA3AF;
+            font-size: 0.73rem;
+            color: #6B7280;
             margin-top: 0.35rem;
         }
 
@@ -101,18 +192,27 @@ def inject_custom_styles():
             background-color: #FFFFFF;
             border: 1px solid #E5E7EB;
             border-radius: 4px;
-            padding: 1.5rem;
-            margin-bottom: 1.25rem;
-            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+            padding: 1.35rem 1.4rem;
+            margin-bottom: 1.15rem;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);
         }
         .grc-card-title {
-            font-size: 1.1rem;
-            font-weight: 600;
+            font-size: 0.98rem;
+            font-weight: 700;
             color: #1F2937;
+            letter-spacing: -0.01em;
+            margin-top: 0.4rem;
             margin-bottom: 0.75rem;
             display: flex;
             align-items: center;
             justify-content: space-between;
+        }
+
+        /* Expanders */
+        div[data-testid="stExpander"] {
+            background-color: #FFFFFF;
+            border: 1px solid #E5E7EB !important;
+            border-radius: 4px !important;
         }
 
         /* Status badges */
@@ -181,29 +281,30 @@ def inject_custom_styles():
             border-top: 1px solid #E5E7EB;
             border-right: 1px solid #E5E7EB;
             border-bottom: 1px solid #E5E7EB;
-            border-radius: 3px;
-            padding: 0.75rem 1rem;
+            border-radius: 4px;
+            padding: 0.7rem 1rem;
             margin-bottom: 1.25rem;
             font-size: 0.8rem;
+            line-height: 1.45;
             color: #4B5563;
         }
         .grc-disclaimer strong {
             color: #751C35;
         }
 
-        /* Primary Button */
-        div.stButton > button {
-            border-radius: 3px !important;
+        /* Buttons */
+        div.stButton > button, div.stDownloadButton > button, div.stFormSubmitButton > button {
+            border-radius: 4px !important;
             font-weight: 500 !important;
-            font-size: 0.875rem !important;
-            border: 1px solid #E5E7EB !important;
+            font-size: 0.855rem !important;
+            border: 1px solid #D1D5DB !important;
         }
-        div.stButton > button[kind="primary"] {
+        div.stButton > button[kind="primary"], div.stDownloadButton > button[kind="primary"], div.stFormSubmitButton > button[kind="primary"] {
             background-color: #751C35 !important;
             color: #FFFFFF !important;
             border: 1px solid #751C35 !important;
         }
-        div.stButton > button[kind="primary"]:hover {
+        div.stButton > button[kind="primary"]:hover, div.stDownloadButton > button[kind="primary"]:hover, div.stFormSubmitButton > button[kind="primary"]:hover {
             background-color: #5C152A !important;
             border-color: #5C152A !important;
         }
@@ -211,14 +312,14 @@ def inject_custom_styles():
         /* Tables & Dataframes */
         div[data-testid="stTable"], div[data-testid="stDataFrame"] {
             border: 1px solid #E5E7EB;
-            border-radius: 3px;
+            border-radius: 4px;
             background-color: #FFFFFF;
         }
 
         /* Section divider */
         hr {
-            margin-top: 1rem;
-            margin-bottom: 1.5rem;
+            margin-top: 1.15rem;
+            margin-bottom: 1.35rem;
             border: 0;
             border-top: 1px solid #E5E7EB;
         }

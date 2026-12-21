@@ -233,7 +233,25 @@ Access the interface at: `http://localhost:8501`
 
 ---
 
-## 7. Running Automated Tests
+## 7. Deploying on Streamlit Community Cloud (Free)
+
+AuditSphere can be deployed for free on **Streamlit Community Cloud**:
+
+1. Push your latest code to GitHub (`Charan291005/AuditSphere-GRC`, branch `main`).
+2. Visit [share.streamlit.io](https://share.streamlit.io) and sign in with GitHub.
+3. Click **Create app** / **New app** and select:
+   - **Repository:** `Charan291005/AuditSphere-GRC`
+   - **Branch:** `main`
+   - **Main file path:** `app.py`
+4. Click **Deploy**. Streamlit installs dependencies from `requirements.txt`, applies `.streamlit/config.toml` (light `#751C35` theme, `showSidebarNavigation = false`), and initializes SQLite automatically on first launch.
+5. On a freshly booted deployment, click **Load Demo Data (FinCore)** in the sidebar or Overview Dashboard to populate the sample ISO/IEC 27001:2022 assessment.
+
+> [!NOTE]
+> **Ephemeral Storage Caveat:** Streamlit Community Cloud's free tier uses an ephemeral local filesystem. SQLite records, uploaded evidence, and generated PDFs persist while the container is awake, but reset when the app sleeps or redeploys. For a portfolio demo, simply reload the FinCore dataset with one click.
+
+---
+
+## 8. Running Automated Tests
 
 Run the full pytest suite (covering Phases 1 through 6):
 
