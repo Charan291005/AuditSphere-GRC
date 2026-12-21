@@ -347,3 +347,18 @@ def render_empty_state(title: str, message: str, action_text: Optional[str] = No
         """,
         unsafe_allow_html=True,
     )
+
+
+def render_section_header(title: str, subtitle: Optional[str] = None):
+    """Render a styled section header with optional explanatory subtitle."""
+    sub_html = f'<div style="font-size: 0.875rem; color: #6B7280; margin-top: -0.25rem; margin-bottom: 0.75rem;">{subtitle}</div>' if subtitle else ""
+    st.markdown(
+        f"""
+        <div style="margin-top: 1rem; margin-bottom: 0.5rem;">
+            <div style="font-size: 1.15rem; font-weight: 700; color: #751C35;">{title}</div>
+            {sub_html}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+

@@ -10,6 +10,7 @@ import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
 import plotly.express as px
+from typing import Any, Dict, List, Optional
 from services.dashboard_service import get_dashboard_summary
 from services.control_service import create_fincore_demo_assessment
 from ui_components import (
@@ -104,9 +105,11 @@ def render_overview_page():
                         </div>
                     </div>
                     <div style="font-size: 0.825rem; color: #4B5563; margin-bottom: 0.5rem;">
-                        <strong>Standard:</strong> {active['standard']} &nbsp;|&nbsp;
+                        <strong>Reference:</strong> #{active['id']} &nbsp;|&nbsp;
+                        <strong>Framework:</strong> {active['standard']} &nbsp;|&nbsp;
                         <strong>Lead Assessor:</strong> {active['lead_assessor']} &nbsp;|&nbsp;
-                        <strong>Date:</strong> {active['assessment_date']}
+                        <strong>Assessment Date:</strong> {active['assessment_date']} &nbsp;|&nbsp;
+                        <strong>Last Updated:</strong> {active.get('updated_at', 'N/A')[:19].replace('T', ' ')}
                     </div>
                     <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid #E5E7EB;">
                         <div style="font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 0.25rem;">Defined Scope:</div>
@@ -173,6 +176,40 @@ def render_overview_page():
         )
 
     st.markdown("<hr/>", unsafe_allow_html=True)
+
+    # EXECUTIVE MANAGEMENT ATTENTION ITEMS
+    attention = summary.get("management_attention")
+    if active and attention:
+        crit_r = attention.get("critical_residual_risks", [])
+        high_r = attention.get("high_residual_risks", [])
+        crit_f = attention.get("open_critical_or_high_findings", [])
+        overdue_rem = attention.get("overdue_remediations", [])
+        integ_warn = attention.get("integrity_warnings_count", 0)
+        overdue_rev = attention.get("overdue_reviews_count", 0)
+
+        total_attention = len(crit_r) + len(high_r) + len(crit_f) + len(overdue_rem) + (1 if integ_warn > 0 else 0) + (1 if overdue_rev > 0 else 0)
+        if total_attention > 0:
+            st.markdown('<div class="grc-card-title">⚠️ Executive Management Attention Items</div>', unsafe_allow_html=True)
+            att_cols = st.columns([1, 1])
+            with att_cols[0]:
+                if crit_r:
+                    for r in crit_r:
+                        st.error(f"**Critical Residual Risk:** #{r.get('risk_identifier')} – {r.get('title')} (Residual Score: {r.get('residual_risk_score')})")
+                if high_r:
+                    for r in high_r:
+                        st.warning(f"**High Residual Risk:** #{r.get('risk_identifier')} – {r.get('title')} (Residual Score: {r.get('residual_risk_score')})")
+                if crit_f:
+                    for f in crit_f:
+                        st.error(f"**Open {f.get('severity')} Finding:** #{f.get('finding_identifier')} – {f.get('title')}")
+            with att_cols[1]:
+                if overdue_rem:
+                    for a in overdue_rem:
+                        st.error(f"**Overdue Remediation:** #{a.get('remediation_identifier')} – {a.get('action_title')} (Target: {a.get('target_date')})")
+                if overdue_rev > 0:
+                    st.warning(f"**Overdue Risk Reviews:** {overdue_rev} risk scenario(s) have passed their scheduled review date.")
+                if integ_warn > 0:
+                    st.error(f"**Evidence Integrity Discrepancies:** {integ_warn} artifact(s) have hash mismatches or missing storage files.")
+            st.markdown("<hr/>", unsafe_allow_html=True)
 
     # PHASE 2: CONTROL READINESS & COMPLIANCE TELEMETRY
     st.markdown(
@@ -381,6 +418,11 @@ def render_overview_page():
         with rf2:
             _render_treatment_donut_chart(rsk_metrics["treatment_counts"])
 
+        # Three-tier comparison bar chart
+        if summary.get("risk_comparison"):
+            st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
+            _render_risk_comparison_bar(summary["risk_comparison"])
+
         st.markdown("<hr/>", unsafe_allow_html=True)
 
     # PHASE 5: REMEDIATION & CORRECTIVE ACTION TELEMETRY
@@ -443,6 +485,11 @@ def render_overview_page():
         with rem_f2:
             _render_remediation_priority_bar(rem_metrics["priority_counts"])
 
+        # Upcoming Deadlines Table
+        if summary.get("upcoming_deadlines"):
+            st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
+            _render_upcoming_deadlines_table(summary["upcoming_deadlines"])
+
         st.markdown("<hr/>", unsafe_allow_html=True)
 
     # Activity Stream Row
@@ -485,7 +532,7 @@ def render_overview_page():
     st.markdown(
         """
         <div style="margin-top: 1.5rem; padding: 0.85rem 1rem; background-color: #FFFFFF; border: 1px dashed #D1D5DB; border-radius: 4px; font-size: 0.825rem; color: #6B7280;">
-            <strong>Phase 5 Scope Notice:</strong> Corrective and Preventive Actions (CAPA) tracking, remediation milestone SLA management, and automated verification workflows will be activated in Phase 5. All Phase 1 through 4 workflows (Assessment Management, Control Assessment, Evidence Repository, Control Testing, Gap Analysis/Findings, and Risk Register) are fully operational. In compliance with strict GRC integrity standards, no artificial or mock percentages are displayed.
+            <strong>AuditSphere v0.6.0 (Phase 6):</strong> Executive Dashboard consolidation, 7-Type ReportLab PDF generation, cryptographic artifact integrity verification, report versioning, and CSV exports are operational across all modules. In compliance with strict GRC integrity standards, no artificial or mock percentages are displayed.
         </div>
         """,
         unsafe_allow_html=True,
@@ -696,82 +743,6 @@ def _render_evidence_status_chart(review_counts: Dict[str, int]):
     st.plotly_chart(fig, use_container_width=True)
 
 
-def _render_remediation_status_donut(status_counts: Dict[str, int]):
-    """Render donut chart for corrective action lifecycle status distribution."""
-    st.markdown("**Corrective Action Lifecycle Status**")
-    statuses = ["Open", "In Progress", "Awaiting Verification", "Closed", "Reopened", "Cancelled"]
-    colors = {
-        "Open": "#6B7280",
-        "In Progress": "#2563EB",
-        "Awaiting Verification": "#D97706",
-        "Closed": "#15803D",
-        "Reopened": "#751C35",
-        "Cancelled": "#9CA3AF",
-    }
-    vals = [status_counts.get(s, 0) for s in statuses]
-
-    if sum(vals) == 0:
-        st.info("No corrective actions recorded.")
-        return
-
-    fig = go.Figure(
-        data=[
-            go.Pie(
-                labels=statuses,
-                values=vals,
-                hole=0.48,
-                marker=dict(colors=[colors.get(s, "#6B7280") for s in statuses], line=dict(color="#FFFFFF", width=1.5)),
-                textinfo="value+percent",
-                hoverinfo="label+value+percent",
-                sort=False,
-            )
-        ]
-    )
-    fig.update_layout(
-        margin=dict(t=10, b=10, l=10, r=10),
-        height=240,
-        showlegend=True,
-        legend=dict(orientation="h", yanchor="bottom", y=-0.2, xanchor="center", x=0.5, font=dict(size=10)),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-    )
-    st.plotly_chart(fig, use_container_width=True)
-
-
-def _render_remediation_priority_bar(priority_counts: Dict[str, int]):
-    """Render horizontal bar chart for action priority distribution."""
-    st.markdown("**Corrective Action Priority Distribution**")
-    priorities = ["Critical", "High", "Medium", "Low"]
-    colors = ["#751C35", "#D9534F", "#F0AD4E", "#5CB85C"]
-    counts = [priority_counts.get(p, 0) for p in priorities]
-
-    if sum(counts) == 0:
-        st.info("No priority distribution data.")
-        return
-
-    fig = go.Figure(
-        data=[
-            go.Bar(
-                x=counts,
-                y=priorities,
-                orientation="h",
-                marker=dict(color=colors),
-                text=[str(c) if c > 0 else "" for c in counts],
-                textposition="auto",
-            )
-        ]
-    )
-    fig.update_layout(
-        margin=dict(t=10, b=10, l=10, r=10),
-        height=240,
-        xaxis=dict(title="Number of Actions", dtick=1),
-        yaxis=dict(autorange="reversed"),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-    )
-    st.plotly_chart(fig, use_container_width=True)
-
-
 def _render_risk_severity_bar(rsk_metrics: Dict[str, Any]):
     """Render horizontal bar chart for current residual risk distribution."""
     st.markdown("**Current Residual Risk Distribution**")
@@ -922,3 +893,56 @@ def _render_remediation_priority_bar(priority_counts: Dict[str, int]):
         plot_bgcolor="#FFFFFF",
     )
     st.plotly_chart(fig, use_container_width=True)
+
+
+def _render_risk_comparison_bar(risk_comparison: Dict[str, Dict[str, int]]):
+    """Render grouped bar chart comparing Inherent vs Residual vs Target risk distributions."""
+    st.markdown("**Three-Tier Risk Comparison (Inherent vs Current Residual vs Target Residual)**")
+    levels = ["Critical", "High", "Medium", "Low", "Not Assessed"]
+
+    inh = [risk_comparison.get("inherent", {}).get(lvl, 0) for lvl in levels]
+    res = [risk_comparison.get("current_residual", {}).get(lvl, 0) for lvl in levels]
+    tar = [risk_comparison.get("target_residual", {}).get(lvl, 0) for lvl in levels]
+
+    fig = go.Figure(
+        data=[
+            go.Bar(name="Inherent (Pre-Control)", x=levels, y=inh, marker_color="#4B5563"),
+            go.Bar(name="Current Residual (Active)", x=levels, y=res, marker_color="#751C35"),
+            go.Bar(name="Target Residual (Goal)", x=levels, y=tar, marker_color="#2563EB"),
+        ]
+    )
+    fig.update_layout(
+        barmode="group",
+        margin=dict(t=10, b=10, l=10, r=10),
+        height=260,
+        yaxis=dict(title="Number of Risks", dtick=1),
+        xaxis=dict(title="Severity Tier"),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=10)),
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
+    )
+    st.plotly_chart(fig, use_container_width=True)
+
+
+def _render_upcoming_deadlines_table(upcoming_actions: List[Dict[str, Any]]):
+    """Render table of top upcoming or overdue remediation deadlines."""
+    st.markdown("**Upcoming & Overdue Remediation Deadlines**")
+    if not upcoming_actions:
+        st.info("No active corrective actions with scheduled deadlines.")
+        return
+
+    rows = []
+    for a in upcoming_actions:
+        rows.append(
+            {
+                "Ref": a.get("remediation_identifier", ""),
+                "Action Title": a.get("action_title", ""),
+                "Owner": a.get("action_owner", "Unassigned"),
+                "Priority": a.get("action_priority", "Medium"),
+                "Target Date": a.get("target_date", ""),
+                "Progress": f"{a.get('progress_percentage', 0)}%",
+                "Status": a.get("status", "Open"),
+            }
+        )
+    df_deadlines = pd.DataFrame(rows)
+    st.dataframe(df_deadlines, use_container_width=True, hide_index=True)

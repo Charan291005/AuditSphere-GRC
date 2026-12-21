@@ -27,7 +27,7 @@ AuditSphere solves this by providing a unified assessment workspace with structu
 - **Database Engine:** SQLite (WAL Mode, Parameterized Queries, Foreign Keys Enforced)
 - **Data & Visualizations:** Pandas, Plotly
 - **Document Generation:** ReportLab
-- **Testing:** Pytest (82 automated tests)
+- **Testing:** Pytest (102 automated tests)
 - **VCS:** Git
 
 No external LLM APIs, paid services, microservices, or complex container dependencies are required.
@@ -146,6 +146,31 @@ No external LLM APIs, paid services, microservices, or complex container depende
 - **FinCore Technologies Phase 5 Remediation Expansion:**
   - 5 realistic demonstration corrective actions seeded: `ACT-001` (In Progress, 60%), `ACT-002` (Open, 0%), `ACT-003` (Open, 0%), `ACT-004` (Awaiting Verification, 100%), `ACT-005` (Closed, 100%, Verified Effective). Verified closure rate: 20%.
 
+### Phase 6: Executive Dashboard & Professional Audit Reporting
+- **Executive Dashboard Consolidation (`pages/overview_page.py`, `services/dashboard_service.py`):**
+  - Assessment context summary (organization, title, reference, framework, scope, status, assessor, last updated).
+  - Executive Management Attention Items highlighting critical/high residual risks, open high/critical findings, overdue corrective actions, overdue risk reviews, and evidence integrity warnings.
+  - 3-tier risk comparison bar chart (Inherent vs. Current Residual vs. Target Residual) and upcoming remediation deadlines table.
+  - All metrics reuse existing domain service functions with `N/A` shown when denominators are zero—no combined misleading compliance score.
+- **Report Center (`pages/reports_page.py`, `services/report_service.py`, `services/report_generator.py`):**
+  - **7 Standardized A4 PDF Report Types** rendered with ReportLab Platypus and a two-pass `NumberedCanvas` (`Page X of Y`):
+    1. Executive Summary Report
+    2. ISMS Gap Assessment Report
+    3. Audit Findings Report
+    4. Risk Register Report
+    5. Remediation Status Report
+    6. Evidence Index
+    7. Complete Assessment Report
+  - Point-in-time transactional JSON snapshots stored in the `reports` table with historical PDF bytes preserved in `storage/reports/{assessment_id}/` (no silent regeneration).
+  - Pre-generation readiness diagnostics separating blocking errors, finalization requirements, auto-generated limitations, and informational warnings.
+  - Cryptographic **SHA-256** integrity verification (`VALID`, `CORRUPTED`, `MISSING`), path traversal defense, report finalization (`Draft` → `Final`), and soft-archival.
+  - Formula-safe CSV exports (CWE-1236 defense) for Controls, Findings, Evidence, Risks, and Remediations, plus raw snapshot JSON export.
+- **Application Settings (`pages/settings_page.py`):**
+  - Persistent `app_settings` table for default preparer, confidentiality classification, accent color, and timezone.
+  - Local storage diagnostics (report & evidence counts and disk usage), version telemetry (`v0.6.0 (Phase 6)`), and educational disclaimer.
+- **Documentation:**
+  - See [docs/reporting-methodology.md](docs/reporting-methodology.md) and [docs/architecture.md](docs/architecture.md) for full details.
+
 ---
 
 ## 4. Demonstration Dataset Instructions
@@ -153,10 +178,14 @@ No external LLM APIs, paid services, microservices, or complex container depende
 To explore AuditSphere with a pre-populated, realistic simulated assessment:
 
 1. Launch the application: `streamlit run app.py`
-2. Navigate to **Overview Dashboard**, **ISO 27001 Control Assessment**, **Evidence Management**, **Gap Analysis & Findings**, **Risk Register**, or **Remediation Tracker**.
+2. Navigate to **Overview Dashboard**, **ISO 27001 Control Assessment**, **Evidence Management**, **Gap Analysis & Findings**, **Risk Register**, **Remediation Tracker**, or **Assessment Reports**.
 3. Click the **"Load Demo Data (FinCore)"** button if not already loaded.
 4. The system will load the fictional assessment for **FinCore Technologies** ($ID\ \#2$).
 5. Inspect the 12 evaluated controls, 5 evidence files with SHA-256 verification, failed control test `TST-001`, corroborated finding `FND-001`, 5 classified risks with active residual heatmap distribution, and 5 corrective actions with 20% verified closure rate.
+6. Optionally generate a Complete Assessment Report PDF from **Assessment Reports**, or run:
+   ```bash
+   python scripts/generate_demo_report.py
+   ```
 
 ---
 
@@ -206,10 +235,10 @@ Access the interface at: `http://localhost:8501`
 
 ## 7. Running Automated Tests
 
-Run the full pytest suite (covering Phases 1 through 5):
+Run the full pytest suite (covering Phases 1 through 6):
 
 ```bash
 pytest tests/ -v
 ```
 
-All 82 automated unit and integration tests pass with 100% success.
+All 102 automated unit and integration tests pass with 100% success.

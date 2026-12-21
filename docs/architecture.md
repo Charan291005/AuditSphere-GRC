@@ -389,3 +389,61 @@ Phase 5 completes the end-to-end ISMS assessment governance lifecycle by impleme
     - `trg_prevent_cross_assessment_remediation_deadline_ext_insert / update`
     - `trg_prevent_cross_assessment_remediation_verif_insert / update`
 
+---
+
+## 9. Phase 6 Executive Dashboard & Professional Audit Reporting Architecture
+
+Phase 6 consolidates all Phases 1–5 data into an executive oversight dashboard, a transactional snapshot-based PDF reporting pipeline, and persistent application settings:
+
+```
+[ SQLite Live State (Phases 1-5) ]
+        |
+        +---> [ Dashboard Service ] ---> [ Executive Overview Dashboard ]
+        |      (attention items,           (KPIs, 3-tier risk chart,
+        |       3-tier risk summary,        upcoming deadlines,
+        |       upcoming deadlines)         Plotly visualizations)
+        |
+        +---> [ Report Service ]
+               - validate_report_readiness()
+               - create_assessment_snapshot()  (point-in-time JSON)
+               - save_report_artifact()        (safe path + SHA-256)
+               - verify_report_integrity()     (VALID / CORRUPTED / MISSING)
+               - finalize_report() / archive_report()
+               - Formula-safe CSV exports (CWE-1236)
+                        |
+                        v
+               [ ReportLab PDF Engine ]
+               (services/report_generator.py)
+               - NumberedCanvas (Page X of Y)
+               - All 7 Report Types -> A4 PDF bytes
+                        |
+                        v
+               [ Local Private Storage ] + [ reports Table Metadata ]
+               storage/reports/{aid}/RPT-XXX_vY_Z.pdf
+```
+
+### Key Components:
+- **Report Service & Snapshot Engine (`services/report_service.py`):**
+  - Safe path resolution (`get_safe_report_path`) blocking `..`, leading `/`, and drive-letter colons (`:`).
+  - Sequential per-assessment report identifiers (`RPT-001`, `RPT-002`, ...) via `generate_next_report_reference`.
+  - Transactional point-in-time snapshots (`create_assessment_snapshot`) capturing controls, evidence metadata, tests, gaps, findings, risks, 3-tier heatmaps, remediations, verifications, and management attention items.
+  - Readiness validation (`validate_report_readiness`) separating blocking errors, finalization requirements, report limitations, and informational warnings.
+  - Cryptographic SHA-256 integrity checks (`verify_report_integrity`), finalization (`finalize_report`), soft-archival (`archive_report`), and persistent configuration (`get_app_settings`, `update_app_settings`).
+  - Formula-safe CSV exporters (`export_controls_to_csv`, `export_findings_to_csv`, `export_evidence_to_csv`) reusing `sanitize_csv_cell`.
+- **ReportLab PDF Generator (`services/report_generator.py`):**
+  - Custom two-pass `NumberedCanvas` for dynamic `"Page X of Y"` footers, running headers, and confidentiality banners.
+  - Enterprise A4 typography and `#751C35` maroon palette matching the Streamlit theme.
+  - Shared section builders dispatching all 7 report types (`Executive Summary Report`, `ISMS Gap Assessment Report`, `Audit Findings Report`, `Risk Register Report`, `Remediation Status Report`, `Evidence Index`, and `Complete Assessment Report`).
+- **Report Center UI (`pages/reports_page.py`):**
+  - 3-tab interface: Generate New Report (with readiness expander and immediate PDF/JSON downloads), Report History & Integrity (filterable table, download, SHA-256 verify, finalize, archive), and CSV & Data Exports.
+- **Settings UI (`pages/settings_page.py`):**
+  - Persistent reporting defaults (preparer, confidentiality, accent color, timezone), storage diagnostics (report & evidence counts/disk usage), version telemetry, and educational disclaimer.
+- **Executive Dashboard Enhancements (`pages/overview_page.py`, `services/dashboard_service.py`):**
+  - Executive Assessment Context header, Management Attention Items callout (critical/high residual risks, open high/critical findings, overdue actions, overdue reviews, integrity warnings), 3-tier risk comparison bar chart, and upcoming remediation deadlines table.
+- **Database Tables & Triggers (Migration Block 8):**
+  - Table 11: `reports` (`report_identifier`, `assessment_id`, `report_type`, `report_title`, `report_version`, `predecessor_report_id`, `report_status`, `prepared_by`, `confidentiality_classification`, `snapshot_timestamp`, `generation_timestamp`, `included_sections`, `report_limitations`, `snapshot_data`, `storage_path`, `file_size`, `sha256_hash`, `is_archived`).
+  - Table 12: `app_settings` (`setting_key`, `setting_value`, `updated_at`).
+  - Indices: `idx_reports_aid`, `idx_reports_ident`, `idx_reports_type`, `idx_reports_status`, `idx_reports_archived`.
+  - Cross-assessment isolation triggers: `trg_prevent_cross_assessment_report_predecessor_insert / update`.
+
+

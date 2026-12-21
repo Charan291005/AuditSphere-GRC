@@ -26,6 +26,7 @@ DEFAULT_DB_PATH = DEFAULT_DB_DIR / "auditsphere.db"
 CONTROLS_JSON_PATH = DEFAULT_DB_DIR / "controls.json"
 STORAGE_DIR = Path(__file__).resolve().parent / "storage"
 EVIDENCE_STORAGE_DIR = STORAGE_DIR / "evidence"
+REPORT_STORAGE_DIR = STORAGE_DIR / "reports"
 
 
 def get_utc_now_iso() -> str:
@@ -468,6 +469,48 @@ CREATE TABLE IF NOT EXISTS activity_log (
     new_status TEXT,
     timestamp TEXT NOT NULL
 );
+
+-- 11. Reports (Audit and Assessment Reports)
+CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    assessment_id INTEGER NOT NULL REFERENCES assessments(id) ON DELETE CASCADE,
+    report_identifier TEXT NOT NULL, -- e.g. 'RPT-001'
+    report_type TEXT NOT NULL CHECK(report_type IN (
+        'Executive Summary Report',
+        'ISMS Gap Assessment Report',
+        'Audit Findings Report',
+        'Risk Register Report',
+        'Remediation Status Report',
+        'Evidence Index',
+        'Complete Assessment Report'
+    )),
+    report_title TEXT NOT NULL,
+    report_version TEXT NOT NULL DEFAULT '1.0',
+    predecessor_report_id INTEGER REFERENCES reports(id) ON DELETE SET NULL,
+    report_status TEXT NOT NULL DEFAULT 'Draft' CHECK(report_status IN ('Draft', 'Final', 'Archived')),
+    prepared_by TEXT NOT NULL,
+    confidentiality_classification TEXT NOT NULL DEFAULT 'Confidential' CHECK(confidentiality_classification IN ('Confidential', 'Internal', 'Restricted', 'Public')),
+    snapshot_timestamp TEXT NOT NULL,
+    generation_timestamp TEXT NOT NULL,
+    included_sections TEXT, -- JSON array of section keys
+    report_limitations TEXT,
+    snapshot_data TEXT NOT NULL, -- JSON snapshot of assessment state at generation time
+    storage_path TEXT NOT NULL, -- Server-controlled relative storage path e.g. '1/RPT-001_v1.0.pdf'
+    file_size INTEGER NOT NULL DEFAULT 0,
+    sha256_hash TEXT NOT NULL,
+    is_archived INTEGER NOT NULL DEFAULT 0 CHECK(is_archived IN (0, 1)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(assessment_id, report_identifier, report_version)
+);
+
+-- 12. Application & Reporting Settings
+CREATE TABLE IF NOT EXISTS app_settings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    setting_key TEXT UNIQUE NOT NULL,
+    setting_value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 INDICES_SQL = """
@@ -524,6 +567,11 @@ CREATE INDEX IF NOT EXISTS idx_rem_deadlines_aid ON remediation_deadline_extensi
 CREATE INDEX IF NOT EXISTS idx_rem_deadlines_rem_id ON remediation_deadline_extensions(remediation_id);
 CREATE INDEX IF NOT EXISTS idx_activity_aid ON activity_log(assessment_id);
 CREATE INDEX IF NOT EXISTS idx_activity_time ON activity_log(timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_reports_aid ON reports(assessment_id);
+CREATE INDEX IF NOT EXISTS idx_reports_ident ON reports(report_identifier);
+CREATE INDEX IF NOT EXISTS idx_reports_type ON reports(report_type);
+CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(report_status);
+CREATE INDEX IF NOT EXISTS idx_reports_archived ON reports(is_archived);
 """
 
 # SQLite Triggers to strictly enforce that related entities belong to the same assessment
@@ -840,6 +888,27 @@ BEGIN
     SELECT CASE
         WHEN (SELECT assessment_id FROM risks WHERE id = NEW.risk_id) != NEW.assessment_id
         THEN RAISE(ABORT, 'Cross-assessment violation: risk does not belong to review assessment')
+    END;
+END;
+
+-- Prevent linking report predecessor from different assessments
+CREATE TRIGGER IF NOT EXISTS trg_prevent_cross_assessment_report_predecessor_insert
+BEFORE INSERT ON reports
+WHEN NEW.predecessor_report_id IS NOT NULL
+BEGIN
+    SELECT CASE
+        WHEN (SELECT assessment_id FROM reports WHERE id = NEW.predecessor_report_id) != NEW.assessment_id
+        THEN RAISE(ABORT, 'Cross-assessment violation: predecessor report does not belong to specified assessment')
+    END;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_prevent_cross_assessment_report_predecessor_update
+BEFORE UPDATE OF predecessor_report_id, assessment_id ON reports
+WHEN NEW.predecessor_report_id IS NOT NULL
+BEGIN
+    SELECT CASE
+        WHEN (SELECT assessment_id FROM reports WHERE id = NEW.predecessor_report_id) != NEW.assessment_id
+        THEN RAISE(ABORT, 'Cross-assessment violation: predecessor report does not belong to specified assessment')
     END;
 END;
 """
@@ -1223,6 +1292,67 @@ def run_migrations(conn: sqlite3.Connection) -> None:
         """
     )
 
+    # 8. Ensure 'reports' and 'app_settings' tables exist (Phase 6)
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS reports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            assessment_id INTEGER NOT NULL REFERENCES assessments(id) ON DELETE CASCADE,
+            report_identifier TEXT NOT NULL,
+            report_type TEXT NOT NULL CHECK(report_type IN (
+                'Executive Summary Report',
+                'ISMS Gap Assessment Report',
+                'Audit Findings Report',
+                'Risk Register Report',
+                'Remediation Status Report',
+                'Evidence Index',
+                'Complete Assessment Report'
+            )),
+            report_title TEXT NOT NULL,
+            report_version TEXT NOT NULL DEFAULT '1.0',
+            predecessor_report_id INTEGER REFERENCES reports(id) ON DELETE SET NULL,
+            report_status TEXT NOT NULL DEFAULT 'Draft' CHECK(report_status IN ('Draft', 'Final', 'Archived')),
+            prepared_by TEXT NOT NULL,
+            confidentiality_classification TEXT NOT NULL DEFAULT 'Confidential' CHECK(confidentiality_classification IN ('Confidential', 'Internal', 'Restricted', 'Public')),
+            snapshot_timestamp TEXT NOT NULL,
+            generation_timestamp TEXT NOT NULL,
+            included_sections TEXT,
+            report_limitations TEXT,
+            snapshot_data TEXT NOT NULL,
+            storage_path TEXT NOT NULL,
+            file_size INTEGER NOT NULL DEFAULT 0,
+            sha256_hash TEXT NOT NULL,
+            is_archived INTEGER NOT NULL DEFAULT 0 CHECK(is_archived IN (0, 1)),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(assessment_id, report_identifier, report_version)
+        );
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS app_settings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            setting_key TEXT UNIQUE NOT NULL,
+            setting_value TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        """
+    )
+    now_iso = get_utc_now_iso()
+    default_settings = [
+        ("default_preparer", "Lead Assessor"),
+        ("default_confidentiality", "Confidential"),
+        ("default_accent_color", "#751C35"),
+        ("default_timezone", "UTC"),
+        ("educational_disclaimer", "AuditSphere is an educational simulation platform, not an accredited certification body."),
+    ]
+    for key, val in default_settings:
+        cursor.execute(
+            "INSERT OR IGNORE INTO app_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)",
+            (key, val, now_iso),
+        )
+
 
 def sync_controls_catalogue(conn: sqlite3.Connection, catalogue_path: Optional[Path] = None) -> None:
     """
@@ -1361,5 +1491,6 @@ def init_db(db_path: Optional[str | Path] = None) -> None:
         sync_controls_catalogue(conn)
         initialize_missing_controls_for_all_assessments(conn)
 
-    # Ensure storage directory exists
+    # Ensure storage directories exist
     EVIDENCE_STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+    REPORT_STORAGE_DIR.mkdir(parents=True, exist_ok=True)

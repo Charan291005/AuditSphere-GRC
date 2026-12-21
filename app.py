@@ -21,6 +21,8 @@ from pages.evidence_page import render_evidence_page
 from pages.gap_analysis_page import render_gap_analysis_page
 from pages.risk_page import render_risk_page
 from pages.remediation_page import render_remediation_page
+from pages.reports_page import render_reports_page
+from pages.settings_page import render_settings_page
 from pages.placeholder_page import render_placeholder_page
 
 # Set top-level page configuration
@@ -188,7 +190,7 @@ with st.sidebar:
     st.markdown(
         """
         <div style="font-size: 0.72rem; color: #9CA3AF; line-height: 1.4;">
-            <strong>AuditSphere v0.5.0 (Phase 5)</strong><br/>
+            <strong>AuditSphere v0.6.0 (Phase 6)</strong><br/>
             Engine: SQLite 3 (WAL / FKs ON)<br/>
             Framework: ISO/IEC 27001:2022<br/>
             Simulated GRC Portfolio Tool
@@ -216,8 +218,8 @@ elif page == "Risk Register":
 elif page == "Remediation Tracker":
     render_remediation_page()
 elif page == "Assessment Reports":
-    render_placeholder_page("reports")
+    render_reports_page()
 elif page == "Settings":
-    render_placeholder_page("settings")
+    render_settings_page()
 else:
     render_overview_page()

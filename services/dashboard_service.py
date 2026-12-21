@@ -56,6 +56,9 @@ def get_dashboard_summary(
     test_metrics = None
     risk_metrics = None
     remediation_metrics = None
+    management_attention = None
+    risk_comparison = None
+    upcoming_deadlines = None
 
     if active_assessment_id is not None:
         active_assessment = get_assessment(active_assessment_id, db_path=db_path)
@@ -72,8 +75,46 @@ def get_dashboard_summary(
             active_risks = get_assessment_risks(active_assessment_id, db_path=db_path)
             risk_metrics = calculate_risk_register_metrics(active_risks)
 
+            # Inherent vs Current Residual vs Target Residual Comparison
+            inh_counts = {"Critical": 0, "High": 0, "Medium": 0, "Low": 0, "Not Assessed": 0}
+            cur_counts = {"Critical": 0, "High": 0, "Medium": 0, "Low": 0, "Not Assessed": 0}
+            tar_counts = {"Critical": 0, "High": 0, "Medium": 0, "Low": 0, "Not Assessed": 0}
+            crit_risks_list = []
+            high_risks_list = []
+
+            for rk in active_risks:
+                ilvl = rk.get("inherent_risk_level") or "Not Assessed"
+                rlvl = rk.get("residual_risk_level") or "Not Assessed"
+                tlvl = rk.get("target_risk_level") or "Not Assessed"
+                if ilvl in inh_counts:
+                    inh_counts[ilvl] += 1
+                if rlvl in cur_counts:
+                    cur_counts[rlvl] += 1
+                if tlvl in tar_counts:
+                    tar_counts[tlvl] += 1
+                if rlvl == "Critical":
+                    crit_risks_list.append(rk)
+                elif rlvl == "High":
+                    high_risks_list.append(rk)
+
+            risk_comparison = {
+                "inherent": inh_counts,
+                "current_residual": cur_counts,
+                "target_residual": tar_counts,
+            }
+
             active_remediations = get_assessment_remediations(active_assessment_id, db_path=db_path)
             remediation_metrics = calculate_remediation_metrics(active_remediations)
+
+            # Upcoming deadlines (active actions sorted by target date)
+            active_actions_list = [
+                a for a in active_remediations if a.get("status") not in ("Closed", "Cancelled")
+            ]
+            active_actions_list.sort(key=lambda x: str(x.get("target_date") or "9999-99-99"))
+            upcoming_deadlines = active_actions_list[:6]
+            overdue_actions_list = [
+                a for a in active_actions_list if a.get("target_date") and a.get("target_date") < active_assessment.get("updated_at", "")[:10]
+            ]
 
             with db_session(db_path) as conn:
                 cursor = conn.cursor()
@@ -161,6 +202,26 @@ def get_dashboard_summary(
                     "inconclusive_count": t_counts.get("Inconclusive", 0),
                 }
 
+                # Management attention summary
+                cursor.execute(
+                    """
+                    SELECT id, finding_identifier, title, severity, status
+                    FROM findings
+                    WHERE assessment_id = ? AND severity IN ('Critical', 'High') AND status != 'Closed'
+                    """,
+                    (active_assessment_id,),
+                )
+                open_crit_high_findings = [dict(r) for r in cursor.fetchall()]
+
+                management_attention = {
+                    "critical_residual_risks": crit_risks_list,
+                    "high_residual_risks": high_risks_list,
+                    "open_critical_or_high_findings": open_crit_high_findings,
+                    "overdue_reviews_count": risk_metrics["overdue_reviews"] if risk_metrics else 0,
+                    "overdue_remediations": overdue_actions_list,
+                    "integrity_warnings_count": integrity_issues,
+                }
+
     # Recent activity stream
     recent_activities = get_recent_activities(
         assessment_id=active_assessment_id, limit=8, db_path=db_path
@@ -178,5 +239,8 @@ def get_dashboard_summary(
         "test_metrics": test_metrics,
         "risk_metrics": risk_metrics,
         "remediation_metrics": remediation_metrics,
+        "management_attention": management_attention,
+        "risk_comparison": risk_comparison,
+        "upcoming_deadlines": upcoming_deadlines,
         "recent_activities": recent_activities,
     }
