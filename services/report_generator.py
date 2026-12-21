@@ -17,6 +17,7 @@ import io
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+from reportlab.graphics.shapes import Drawing, Rect, String
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -62,6 +63,7 @@ class NumberedCanvas(canvas.Canvas):
         self.confidentiality = "CONFIDENTIAL"
         self.assessment_title = "AuditSphere ISMS Assessment"
         self.has_dedicated_cover = True
+        self.report_status = "Draft"
 
     def showPage(self) -> None:
         self._saved_page_states.append(dict(self.__dict__))
@@ -76,6 +78,16 @@ class NumberedCanvas(canvas.Canvas):
         super().save()
 
     def draw_header_footer(self, page_count: int) -> None:
+        # Subtle diagonal watermark for Draft reports
+        if (self.report_status or "").strip().upper() == "DRAFT":
+            self.saveState()
+            self.setFillColor(colors.Color(0.75, 0.75, 0.78, alpha=0.18))
+            self.setFont("Helvetica-Bold", 68)
+            self.translate(A4[0] / 2, A4[1] / 2)
+            self.rotate(42)
+            self.drawCentredString(0, 0, "DRAFT")
+            self.restoreState()
+
         # If dedicated cover page, skip header/footer on page 1
         if self.has_dedicated_cover and self._pageNumber == 1:
             return
@@ -103,9 +115,20 @@ class NumberedCanvas(canvas.Canvas):
         self.restoreState()
 
 
-def get_report_styles() -> Dict[str, ParagraphStyle]:
+def _resolve_accent_color(accent_hex: Optional[str]) -> colors.Color:
+    """Safely resolve a hex accent color, falling back to AuditSphere maroon."""
+    if accent_hex and isinstance(accent_hex, str) and accent_hex.strip().startswith("#"):
+        try:
+            return colors.HexColor(accent_hex.strip())
+        except Exception:
+            pass
+    return COLOR_PRIMARY
+
+
+def get_report_styles(accent_color: Optional[colors.Color] = None) -> Dict[str, ParagraphStyle]:
     """Build and return an enterprise typography hierarchy."""
     base = getSampleStyleSheet()
+    primary = accent_color or COLOR_PRIMARY
 
     styles = {
         "CoverTitle": ParagraphStyle(
@@ -114,7 +137,7 @@ def get_report_styles() -> Dict[str, ParagraphStyle]:
             fontName="Helvetica-Bold",
             fontSize=26,
             leading=32,
-            textColor=COLOR_PRIMARY,
+            textColor=primary,
             spaceAfter=10,
         ),
         "CoverSubtitle": ParagraphStyle(
@@ -132,7 +155,7 @@ def get_report_styles() -> Dict[str, ParagraphStyle]:
             fontName="Helvetica-Bold",
             fontSize=15,
             leading=19,
-            textColor=COLOR_PRIMARY,
+            textColor=primary,
             spaceBefore=14,
             spaceAfter=6,
             keepWithNext=True,
@@ -180,7 +203,7 @@ def get_report_styles() -> Dict[str, ParagraphStyle]:
             fontName="Helvetica-Bold",
             fontSize=8.5,
             leading=11,
-            textColor=COLOR_PRIMARY,
+            textColor=primary,
         ),
         "TableCell": ParagraphStyle(
             "TableCell",
@@ -241,9 +264,10 @@ def get_report_styles() -> Dict[str, ParagraphStyle]:
 
 def build_section_header(title: str, styles: Dict[str, ParagraphStyle]) -> List[Any]:
     """Create a uniform section heading with a bottom border."""
+    rule_color = styles["SectionHeading"].textColor or COLOR_PRIMARY
     return [
         Paragraph(title, styles["SectionHeading"]),
-        HRFlowable(width="100%", thickness=1, color=COLOR_PRIMARY, spaceAfter=8, spaceBefore=2),
+        HRFlowable(width="100%", thickness=1, color=rule_color, spaceAfter=8, spaceBefore=2),
     ]
 
 
@@ -302,7 +326,7 @@ def build_cover_page(
         Spacer(1, 40),
         Paragraph("AUDITSPHERE GRC PLATFORM", styles["SubSectionHeading"]),
         Paragraph("Simulated ISO/IEC 27001:2022 Assessment Architecture", styles["BodyMuted"]),
-        HRFlowable(width="100%", thickness=3, color=COLOR_PRIMARY, spaceBefore=4, spaceAfter=30),
+        HRFlowable(width="100%", thickness=3, color=styles["SectionHeading"].textColor or COLOR_PRIMARY, spaceBefore=4, spaceAfter=30),
         Paragraph(report_title, styles["CoverTitle"]),
         Paragraph(f"Framework: ISO/IEC 27001:2022 | Report Type: {report_type}", styles["CoverSubtitle"]),
         Spacer(1, 20),
@@ -430,7 +454,41 @@ def build_executive_summary_section(snapshot: Dict[str, Any], styles: Dict[str, 
         ("Evidence Artifacts", str(len(snapshot.get("evidence", [])))),
     ]
     elements.append(build_kpi_table(kpis, styles))
-    elements.append(Spacer(1, 14))
+    elements.append(Spacer(1, 10))
+
+    # Visual Control Implementation Status Distribution Bar (Vector Chart)
+    status_counts = ctrl_m.get("status_counts", {})
+    bar_segments = [
+        ("Implemented", status_counts.get("Implemented", 0), colors.HexColor("#15803D")),
+        ("Partial", status_counts.get("Partially Implemented", 0), colors.HexColor("#D97706")),
+        ("Not Impl.", status_counts.get("Not Implemented", 0), colors.HexColor("#DC2626")),
+        ("Not Assessed", status_counts.get("Not Assessed", 0), colors.HexColor("#9CA3AF")),
+        ("N/A", status_counts.get("Not Applicable", 0), colors.HexColor("#4B5563")),
+    ]
+    total_bar = sum(cnt for _, cnt, _ in bar_segments)
+    if total_bar > 0:
+        elements.append(Paragraph("Control Implementation Distribution", styles["SubSectionHeading"]))
+        chart_w = A4[0] - 80
+        drawing = Drawing(chart_w, 42)
+        x_cursor = 0.0
+        for lbl, cnt, col in bar_segments:
+            if cnt <= 0:
+                continue
+            seg_w = (cnt / total_bar) * chart_w
+            drawing.add(Rect(x_cursor, 20, seg_w, 16, fillColor=col, strokeColor=COLOR_WHITE, strokeWidth=0.75))
+            if seg_w >= 26:
+                drawing.add(String(x_cursor + seg_w / 2, 24.5, str(cnt), fontName="Helvetica-Bold", fontSize=7.5, fillColor=COLOR_WHITE, textAnchor="middle"))
+            x_cursor += seg_w
+        leg_x = 0.0
+        for lbl, cnt, col in bar_segments:
+            drawing.add(Rect(leg_x, 4, 8, 8, fillColor=col, strokeColor=None))
+            text_lbl = f"{lbl}: {cnt}"
+            drawing.add(String(leg_x + 11, 5, text_lbl, fontName="Helvetica", fontSize=7.2, fillColor=COLOR_TEXT))
+            leg_x += 92
+        elements.append(drawing)
+        elements.append(Spacer(1, 10))
+    else:
+        elements.append(Spacer(1, 4))
 
     # Management Attention Callout
     elements.append(Paragraph("Key Management Attention Items", styles["SubSectionHeading"]))
@@ -718,6 +776,69 @@ def build_risk_register_section(snapshot: Dict[str, Any], styles: Dict[str, Para
         )
     )
     elements.append(risk_table)
+    elements.append(Spacer(1, 12))
+
+    # Visual 5x5 Current Residual Risk Heatmap Matrix
+    elements.append(Paragraph("Current Residual Risk Matrix (5×5 Likelihood × Impact)", styles["SubSectionHeading"]))
+    heatmap_counts: Dict[Tuple[int, int], int] = {}
+    unassessed_cnt = 0
+    for r in risks:
+        rl = r.get("residual_likelihood")
+        ri = r.get("residual_impact")
+        if isinstance(rl, int) and isinstance(ri, int) and 1 <= rl <= 5 and 1 <= ri <= 5:
+            heatmap_counts[(rl, ri)] = heatmap_counts.get((rl, ri), 0) + 1
+        else:
+            unassessed_cnt += 1
+
+    matrix_rows: List[List[Any]] = []
+    matrix_styles: List[Tuple[Any, ...]] = [
+        ("BOX", (0, 0), (-1, -1), 0.5, COLOR_BORDER),
+        ("INNERGRID", (0, 0), (-1, -1), 0.5, COLOR_WHITE),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]
+    for row_idx, lk in enumerate([5, 4, 3, 2, 1]):
+        row_cells = [Paragraph(f"<b>L{lk}</b>", styles["TableCellBold"])]
+        matrix_styles.append(("BACKGROUND", (0, row_idx), (0, row_idx), COLOR_HEADER_BG))
+        for col_idx, imp in enumerate([1, 2, 3, 4, 5], start=1):
+            score = lk * imp
+            cnt = heatmap_counts.get((lk, imp), 0)
+            if score >= 20:
+                bg = colors.HexColor("#FEE2E2")
+                fg = "#991B1B"
+            elif score >= 12:
+                bg = colors.HexColor("#FFEDD5")
+                fg = "#9A3412"
+            elif score >= 6:
+                bg = colors.HexColor("#FEF3C7")
+                fg = "#92400E"
+            else:
+                bg = colors.HexColor("#DCFCE7")
+                fg = "#166534"
+            cell_txt = f"<b><font color='{fg}'>{cnt}</font></b><br/><font size='6.5' color='#4B5563'>({score})</font>" if cnt > 0 else f"<font size='6.5' color='#6B7280'>{score}</font>"
+            row_cells.append(Paragraph(cell_txt, styles["TableCell"]))
+            matrix_styles.append(("BACKGROUND", (col_idx, row_idx), (col_idx, row_idx), bg))
+        matrix_rows.append(row_cells)
+
+    # Bottom Impact axis header row
+    axis_row = [Paragraph("<b>L \\ I</b>", styles["TableCellBold"])] + [
+        Paragraph(f"<b>I{imp}</b>", styles["TableCellBold"]) for imp in [1, 2, 3, 4, 5]
+    ]
+    matrix_rows.append(axis_row)
+    matrix_styles.append(("BACKGROUND", (0, 5), (-1, 5), COLOR_HEADER_BG))
+
+    hm_table = Table(matrix_rows, colWidths=[50, 72, 72, 72, 72, 72])
+    hm_table.setStyle(TableStyle(matrix_styles))
+    elements.append(hm_table)
+    elements.append(
+        Paragraph(
+            f"Thresholds (project-defined): Low (1–5) | Medium (6–11) | High (12–19) | Critical (20–25). "
+            f"Unassessed residual risks excluded from matrix: <b>{unassessed_cnt}</b>.",
+            styles["BodyMuted"],
+        )
+    )
     elements.append(Spacer(1, 14))
 
     return elements
@@ -996,10 +1117,12 @@ def generate_pdf_report(
     prepared_by: str = "Lead Assessor",
     confidentiality: str = "Confidential",
     included_sections: Optional[List[str]] = None,
+    accent_color: Optional[str] = None,
 ) -> bytes:
     """
     Assemble and render the specified report type into A4 PDF byte stream.
-    Supports all 7 official report types.
+    Supports all 7 official report types, honors optional included_sections
+    and accent_color settings, and applies a DRAFT watermark when status is Draft.
     """
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -1011,7 +1134,10 @@ def generate_pdf_report(
         bottomMargin=50,
     )
 
-    styles = get_report_styles()
+    resolved_accent = _resolve_accent_color(
+        accent_color or snapshot.get("settings", {}).get("default_accent_color")
+    )
+    styles = get_report_styles(accent_color=resolved_accent)
     story: List[Any] = []
 
     # Dedicated cover page for Complete Assessment and Executive Summary
@@ -1040,45 +1166,64 @@ def generate_pdf_report(
                     f"Report Type: <b>{report_type}</b> | Version: <b>v{report_version}</b> | Status: <b>{report_status.upper()}</b> | Classification: <b>{confidentiality.upper()}</b>",
                     styles["BodyMuted"],
                 ),
-                HRFlowable(width="100%", thickness=2, color=COLOR_PRIMARY, spaceBefore=4, spaceAfter=14),
+                HRFlowable(width="100%", thickness=2, color=resolved_accent, spaceBefore=4, spaceAfter=14),
             ]
         )
 
-    # Route content based on report type
+    def _want(section_key: str) -> bool:
+        if not included_sections:
+            return True
+        return section_key in included_sections
+
+    # Route content based on report type and optional included_sections
     if report_type == "Executive Summary Report":
-        story.extend(build_executive_summary_section(snapshot, styles))
+        if _want("Executive Summary"):
+            story.extend(build_executive_summary_section(snapshot, styles))
         story.extend(build_limitations_section(snapshot, styles))
 
     elif report_type == "ISMS Gap Assessment Report":
-        story.extend(build_executive_summary_section(snapshot, styles))
-        story.extend(build_control_assessment_section(snapshot, styles))
+        if _want("Executive Summary"):
+            story.extend(build_executive_summary_section(snapshot, styles))
+        if _want("Control Assessments"):
+            story.extend(build_control_assessment_section(snapshot, styles))
         story.extend(build_limitations_section(snapshot, styles))
 
     elif report_type == "Audit Findings Report":
-        story.extend(build_findings_section(snapshot, styles))
+        if _want("Audit Findings"):
+            story.extend(build_findings_section(snapshot, styles))
         story.extend(build_limitations_section(snapshot, styles))
 
     elif report_type == "Risk Register Report":
-        story.extend(build_risk_register_section(snapshot, styles))
+        if _want("Risk Register"):
+            story.extend(build_risk_register_section(snapshot, styles))
         story.extend(build_limitations_section(snapshot, styles))
 
     elif report_type == "Remediation Status Report":
-        story.extend(build_remediation_section(snapshot, styles))
+        if _want("Remediation Tracker"):
+            story.extend(build_remediation_section(snapshot, styles))
         story.extend(build_limitations_section(snapshot, styles))
 
     elif report_type == "Evidence Index":
-        story.extend(build_evidence_index_section(snapshot, styles))
+        if _want("Evidence Index"):
+            story.extend(build_evidence_index_section(snapshot, styles))
         story.extend(build_limitations_section(snapshot, styles))
 
     elif report_type == "Complete Assessment Report":
-        # Comprehensive 8-section complete report
-        story.extend(build_executive_summary_section(snapshot, styles))
-        story.extend(build_control_assessment_section(snapshot, styles))
-        story.extend(build_findings_section(snapshot, styles))
-        story.extend(build_risk_register_section(snapshot, styles))
-        story.extend(build_remediation_section(snapshot, styles))
-        story.extend(build_evidence_index_section(snapshot, styles))
-        story.extend(build_working_papers_section(snapshot, styles))
+        # Comprehensive 8-section complete report (toggled by included_sections if provided)
+        if _want("Executive Summary"):
+            story.extend(build_executive_summary_section(snapshot, styles))
+        if _want("Control Assessments"):
+            story.extend(build_control_assessment_section(snapshot, styles))
+        if _want("Audit Findings"):
+            story.extend(build_findings_section(snapshot, styles))
+        if _want("Risk Register"):
+            story.extend(build_risk_register_section(snapshot, styles))
+        if _want("Remediation Tracker"):
+            story.extend(build_remediation_section(snapshot, styles))
+        if _want("Evidence Index"):
+            story.extend(build_evidence_index_section(snapshot, styles))
+        if _want("Working Papers"):
+            story.extend(build_working_papers_section(snapshot, styles))
         story.extend(build_limitations_section(snapshot, styles))
 
     else:
@@ -1092,6 +1237,7 @@ def generate_pdf_report(
         c.confidentiality = confidentiality
         c.assessment_title = snapshot.get("assessment", {}).get("title", "AuditSphere Assessment")
         c.has_dedicated_cover = has_dedicated_cover
+        c.report_status = report_status
         return c
 
     doc.build(story, canvasmaker=canvas_factory)

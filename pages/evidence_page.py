@@ -203,12 +203,12 @@ def _render_repository_tab(assessment: Dict[str, Any], all_evidence: List[Dict[s
         b1, b2, b3, b4 = st.columns([1.5, 1.5, 1.5, 3])
 
         with b1:
-            if st.button("Review Details", key=f"btn_rev_{ev_id}", use_container_width=True):
+            if st.button("Review Details", key=f"btn_rev_{ev_id}", width="stretch"):
                 st.session_state["review_evidence_id"] = ev_id
                 st.info(f"Loaded '{ev['evidence_identifier']}' into the Review tab above.")
 
         with b2:
-            if st.button("Verify Integrity", key=f"btn_chk_{ev_id}", use_container_width=True):
+            if st.button("Verify Integrity", key=f"btn_chk_{ev_id}", width="stretch"):
                 res = verify_evidence_integrity(ev_id)
                 status = res["integrity_status"]
                 if status == "Verified":
@@ -228,10 +228,10 @@ def _render_repository_tab(assessment: Dict[str, Any], all_evidence: List[Dict[s
                     data=data_bytes,
                     file_name=dl_filename,
                     key=f"btn_dl_{ev_id}",
-                    use_container_width=True,
+                    width="stretch",
                 )
             except Exception:
-                st.button("Download (Missing)", disabled=True, key=f"btn_dl_miss_{ev_id}", use_container_width=True)
+                st.button("Download (Missing)", disabled=True, key=f"btn_dl_miss_{ev_id}", width="stretch")
 
         with b4:
             if not is_archived and not ev.get("is_archived"):

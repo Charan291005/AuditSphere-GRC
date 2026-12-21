@@ -23,7 +23,6 @@ from pages.risk_page import render_risk_page
 from pages.remediation_page import render_remediation_page
 from pages.reports_page import render_reports_page
 from pages.settings_page import render_settings_page
-from pages.placeholder_page import render_placeholder_page
 
 # Set top-level page configuration
 st.set_page_config(
@@ -160,8 +159,8 @@ with st.sidebar:
         "5. Gap Analysis",
         "6. Risk Register",
         "7. Remediation Tracker",
-        "8. Assessment Reports (Phase 6)",
-        "9. Settings (Phase 6)",
+        "8. Assessment Reports",
+        "9. Settings",
     ]
 
     # Map current selection

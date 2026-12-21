@@ -154,6 +154,25 @@ def render_reports_page() -> None:
                 index=CONFIDENTIALITY_LEVELS.index(settings.get("default_confidentiality", "Confidential"))
             )
 
+        # Optional section toggles for Complete Assessment Report
+        ALL_SECTIONS = [
+            "Executive Summary",
+            "Control Assessments",
+            "Audit Findings",
+            "Risk Register",
+            "Remediation Tracker",
+            "Evidence Index",
+            "Working Papers",
+        ]
+        selected_sections = None
+        if sel_report_type == "Complete Assessment Report":
+            selected_sections = st.multiselect(
+                "Included Report Sections",
+                options=ALL_SECTIONS,
+                default=ALL_SECTIONS,
+                help="Select optional sections to include. Audit Limitations & Disclaimers are always appended.",
+            )
+
         # Limitation disclosure override
         default_lims = "\n".join([f"• {l}" for l in readiness["report_limitations"]])
         rep_lims = st.text_area(
@@ -180,13 +199,15 @@ def render_reports_page() -> None:
                 st.error("Cannot generate report: blocking errors detected.")
             elif sel_status == "Final" and not confirm_final:
                 st.error("Please confirm the disclosure checkbox before generating a Final report.")
+            elif sel_report_type == "Complete Assessment Report" and not selected_sections:
+                st.error("Please select at least one section to include in the report.")
             else:
                 with st.spinner("Capturing assessment snapshot and compiling ReportLab Platypus PDF..."):
                     try:
                         # 1. Capture snapshot
                         snapshot = create_assessment_snapshot(asm_id)
 
-                        # 2. Render PDF bytes
+                        # 2. Render PDF bytes (applying configured accent color & sections)
                         pdf_bytes = generate_pdf_report(
                             snapshot=snapshot,
                             report_type=sel_report_type,
@@ -195,6 +216,8 @@ def render_reports_page() -> None:
                             report_status=sel_status,
                             prepared_by=rep_prep,
                             confidentiality=rep_conf,
+                            included_sections=selected_sections,
+                            accent_color=settings.get("default_accent_color"),
                         )
 
                         # 3. Save to storage & database
@@ -208,35 +231,49 @@ def render_reports_page() -> None:
                             confidentiality=rep_conf,
                             report_status=sel_status,
                             report_version=rep_version,
+                            included_sections=selected_sections,
                             report_limitations=rep_lims,
                         )
 
-                        st.success(
-                            f"Report successfully generated and archived: **{new_rep['report_identifier']}** (v{new_rep['report_version']}) "
-                            f"– Size: {len(pdf_bytes):,} bytes | SHA-256: `{new_rep['sha256_hash'][:16]}...`"
-                        )
-
-                        # Immediate download button
                         dl_fname = f"{new_rep['report_identifier']}_{sel_report_type.replace(' ', '_')}_v{rep_version}.pdf"
-                        col_dl1, col_dl2 = st.columns(2)
-                        with col_dl1:
-                            st.download_button(
-                                label="📥 Download Generated PDF Report",
-                                data=pdf_bytes,
-                                file_name=dl_fname,
-                                mime="application/pdf",
-                                type="primary",
-                            )
-                        with col_dl2:
-                            st.download_button(
-                                label="💾 Export Assessment Snapshot (JSON)",
-                                data=json.dumps(snapshot, indent=2),
-                                file_name=f"{new_rep['report_identifier']}_snapshot.json",
-                                mime="application/json",
-                            )
-
+                        st.session_state["last_generated_report"] = {
+                            "assessment_id": asm_id,
+                            "report_identifier": new_rep["report_identifier"],
+                            "report_version": new_rep["report_version"],
+                            "sha256_hash": new_rep["sha256_hash"],
+                            "pdf_bytes": pdf_bytes,
+                            "pdf_filename": dl_fname,
+                            "snapshot_json": json.dumps(snapshot, indent=2),
+                            "snapshot_filename": f"{new_rep['report_identifier']}_snapshot.json",
+                        }
                     except Exception as e:
                         st.error(f"Report generation failed: {e}")
+
+        # Persist download buttons across reruns via session_state
+        last_rep = st.session_state.get("last_generated_report")
+        if last_rep and last_rep.get("assessment_id") == asm_id:
+            st.success(
+                f"Report ready: **{last_rep['report_identifier']}** (v{last_rep['report_version']}) "
+                f"– Size: {len(last_rep['pdf_bytes']):,} bytes | SHA-256: `{last_rep['sha256_hash'][:16]}...`"
+            )
+            col_dl1, col_dl2 = st.columns(2)
+            with col_dl1:
+                st.download_button(
+                    label="📥 Download Generated PDF Report",
+                    data=last_rep["pdf_bytes"],
+                    file_name=last_rep["pdf_filename"],
+                    mime="application/pdf",
+                    type="primary",
+                    key="dl_last_pdf",
+                )
+            with col_dl2:
+                st.download_button(
+                    label="💾 Export Assessment Snapshot (JSON)",
+                    data=last_rep["snapshot_json"],
+                    file_name=last_rep["snapshot_filename"],
+                    mime="application/json",
+                    key="dl_last_snapshot",
+                )
 
     # =========================================================================
     # TAB 2: REPORT HISTORY & INTEGRITY VERIFICATION
@@ -244,16 +281,19 @@ def render_reports_page() -> None:
     with tab2:
         st.markdown("### Generated Report History & Archive")
 
-        c_f1, c_f2 = st.columns(2)
+        c_f1, c_f2, c_f3 = st.columns([2, 1, 1])
         with c_f1:
             h_type_filter = st.selectbox("Filter by Report Type", ["All"] + REPORT_TYPES, key="h_type_filter")
         with c_f2:
             h_stat_filter = st.selectbox("Filter by Status", ["All", "Draft", "Final"], key="h_stat_filter")
+        with c_f3:
+            show_archived = st.checkbox("Include Archived", value=False, key="h_show_archived")
 
         reports = get_assessment_reports(
             assessment_id=asm_id,
             report_type=h_type_filter if h_type_filter != "All" else None,
             status_filter=h_stat_filter if h_stat_filter != "All" else None,
+            include_archived=show_archived,
         )
 
         if not reports:
@@ -274,7 +314,7 @@ def render_reports_page() -> None:
                 }
                 for r in reports
             ])
-            st.dataframe(df_reps, use_container_width=True, hide_index=True)
+            st.dataframe(df_reps, width="stretch", hide_index=True)
 
             st.markdown("#### Report Actions & Verification")
             rep_options = {f"#{r['id']} - {r['report_identifier']}: {r['report_title']} (v{r['report_version']} {r['report_status']})": r["id"] for r in reports}
@@ -323,10 +363,13 @@ def render_reports_page() -> None:
                                     st.success("Report transitioned to Final.")
                                     st.rerun()
                         with col_btn4:
-                            if st.button("📦 Archive", key=f"archive_{selected_rep_id}"):
-                                archive_report(selected_rep_id, actor=sel_rep["prepared_by"])
-                                st.info("Report archived.")
-                                st.rerun()
+                            if not sel_rep.get("is_archived"):
+                                if st.button("📦 Archive", key=f"archive_{selected_rep_id}"):
+                                    archive_report(selected_rep_id, actor=sel_rep["prepared_by"])
+                                    st.info("Report archived.")
+                                    st.rerun()
+                            else:
+                                st.caption("Archived")
 
                     except Exception as e:
                         st.error(f"Error accessing report storage artifact: {e}")
@@ -390,8 +433,36 @@ def render_reports_page() -> None:
             )
 
             st.markdown("#### 5. Remediation & Corrective Actions")
+            from services.remediation_service import (
+                get_remediation_controls,
+                get_remediation_findings,
+                get_remediation_risks,
+                get_remediation_verifications,
+            )
             rems = get_assessment_remediations(asm_id)
-            rem_csv = export_remediations_to_csv(rems)
+            f_map = {
+                r["id"]: ", ".join(x.get("finding_identifier", "") for x in get_remediation_findings(r["id"]) if x.get("finding_identifier"))
+                for r in rems
+            }
+            r_map = {
+                r["id"]: ", ".join(x.get("risk_identifier", "") for x in get_remediation_risks(r["id"]) if x.get("risk_identifier"))
+                for r in rems
+            }
+            c_map = {
+                r["id"]: ", ".join(x.get("control_identifier", "") for x in get_remediation_controls(r["id"]) if x.get("control_identifier"))
+                for r in rems
+            }
+            v_map = {}
+            for r in rems:
+                v_list = get_remediation_verifications(r["id"])
+                v_map[r["id"]] = v_list[0].get("verification_result", "") if v_list else ""
+            rem_csv = export_remediations_to_csv(
+                rems,
+                findings_map=f_map,
+                risks_map=r_map,
+                controls_map=c_map,
+                verifications_map=v_map,
+            )
             st.download_button(
                 label=f"📥 Download Remediation CSV ({len(rems)} records)",
                 data=rem_csv,
@@ -403,10 +474,17 @@ def render_reports_page() -> None:
             st.markdown("#### 6. Complete Assessment Snapshot (JSON)")
             if st.button("Compile Full Snapshot JSON", key="btn_gen_json"):
                 full_sn = create_assessment_snapshot(asm_id)
+                st.session_state["last_snapshot_export"] = {
+                    "assessment_id": asm_id,
+                    "data": json.dumps(full_sn, indent=2),
+                    "file_name": f"{asm.get('organization', 'Audit')}_Complete_Snapshot.json",
+                }
+            last_sn = st.session_state.get("last_snapshot_export")
+            if last_sn and last_sn.get("assessment_id") == asm_id:
                 st.download_button(
                     label="📥 Download Full Snapshot JSON",
-                    data=json.dumps(full_sn, indent=2),
-                    file_name=f"{asm.get('organization', 'Audit')}_Complete_Snapshot.json",
+                    data=last_sn["data"],
+                    file_name=last_sn["file_name"],
                     mime="application/json",
                     key="dl_full_sn_json"
                 )

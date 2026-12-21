@@ -83,7 +83,7 @@ def _render_directory_tab():
     with f_col3:
         include_archived = st.checkbox("Show Archived", value=True)
     with f_col4:
-        if st.button("Load FinCore Demo", use_container_width=True, help="Load the FinCore Technologies demonstration assessment."):
+        if st.button("Load FinCore Demo", width="stretch", help="Load the FinCore Technologies demonstration assessment."):
             from services.control_service import create_fincore_demo_assessment
             demo = create_fincore_demo_assessment()
             st.session_state["active_assessment_id"] = demo["assessment"]["id"]
@@ -165,7 +165,7 @@ def _render_directory_tab():
                 if st.button(
                     "Set as Active Context",
                     key=f"btn_activate_{asm['id']}",
-                    use_container_width=True,
+                    width="stretch",
                 ):
                     st.session_state["active_assessment_id"] = asm["id"]
                     st.rerun()
@@ -174,14 +174,14 @@ def _render_directory_tab():
                     "Active Workspace",
                     key=f"btn_is_active_{asm['id']}",
                     disabled=True,
-                    use_container_width=True,
+                    width="stretch",
                 )
 
         with btn_col2:
             if st.button(
                 "Edit Details",
                 key=f"btn_edit_{asm['id']}",
-                use_container_width=True,
+                width="stretch",
             ):
                 st.session_state["edit_assessment_id"] = asm["id"]
                 st.info(f"Loaded '{asm['title']}' into Edit tab above. Please switch to the Edit Assessment tab.")
@@ -191,7 +191,7 @@ def _render_directory_tab():
                 if st.button(
                     "Archive",
                     key=f"btn_archive_{asm['id']}",
-                    use_container_width=True,
+                    width="stretch",
                 ):
                     archive_assessment(asm["id"])
                     st.success(f"Assessment '{asm['title']}' archived.")
@@ -201,7 +201,7 @@ def _render_directory_tab():
                     "Archived",
                     key=f"btn_archived_label_{asm['id']}",
                     disabled=True,
-                    use_container_width=True,
+                    width="stretch",
                 )
 
         st.markdown("<div style='margin-bottom: 0.5rem;'></div>", unsafe_allow_html=True)

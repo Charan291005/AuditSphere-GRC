@@ -48,10 +48,23 @@ def render_settings_page() -> None:
                 value=settings.get("default_preparer", "Lead Assessor"),
                 help="Default name populated on generated PDF cover pages and signatory blocks."
             )
+            timezone_options = [
+                "UTC",
+                "America/New_York",
+                "America/Chicago",
+                "America/Los_Angeles",
+                "Europe/London",
+                "Europe/Paris",
+                "Asia/Kolkata",
+                "Asia/Tokyo",
+                "Australia/Sydney",
+            ]
+            current_tz = settings.get("default_timezone", "UTC")
+            tz_index = timezone_options.index(current_tz) if current_tz in timezone_options else 0
             timezone_val = st.selectbox(
                 "Assessment Local Timezone",
-                ["UTC", "America/New_York", "America/Chicago", "America/Los_Angeles", "Europe/London", "Europe/Paris", "Asia/Kolkata", "Asia/Tokyo", "Australia/Sydney"],
-                index=0 if settings.get("default_timezone") not in ["UTC", "America/New_York", "Europe/London", "Asia/Kolkata"] else ["UTC", "America/New_York", "Europe/London", "Asia/Kolkata"].index(settings.get("default_timezone", "UTC")),
+                timezone_options,
+                index=tz_index,
                 help="Timezone context utilized for audit timestamp displays."
             )
 
@@ -82,11 +95,11 @@ def render_settings_page() -> None:
         evidence_disk_bytes = sum(f.stat().st_size for f in evidence_files)
 
         with col_s1:
-            st.markdown(f"**Report Storage Directory:** `{REPORT_STORAGE_DIR}`")
+            st.markdown("**Report Storage Location:** `storage/reports`")
             st.markdown(f"**Stored PDF Reports:** `{len(report_files)}` files ({report_disk_bytes / 1024:.1f} KB)")
 
         with col_s2:
-            st.markdown(f"**Evidence Storage Directory:** `{EVIDENCE_STORAGE_DIR}`")
+            st.markdown("**Evidence Storage Location:** `storage/evidence`")
             st.markdown(f"**Stored Evidence Files:** `{len(evidence_files)}` files ({evidence_disk_bytes / 1024:.1f} KB)")
 
         st.markdown("<hr style='margin: 1.25rem 0;' />", unsafe_allow_html=True)

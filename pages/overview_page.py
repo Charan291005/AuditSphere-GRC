@@ -10,9 +10,11 @@ import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
 import plotly.express as px
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from services.dashboard_service import get_dashboard_summary
 from services.control_service import create_fincore_demo_assessment
+from services.report_service import get_app_settings
 from ui_components import (
     render_kpi_card,
     render_status_badge,
@@ -418,10 +420,14 @@ def render_overview_page():
         with rf2:
             _render_treatment_donut_chart(rsk_metrics["treatment_counts"])
 
-        # Three-tier comparison bar chart
+        # Three-tier comparison bar chart & inline 5x5 residual heatmap
         if summary.get("risk_comparison"):
             st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
-            _render_risk_comparison_bar(summary["risk_comparison"])
+            rc_left, rc_right = st.columns([1, 1])
+            with rc_left:
+                _render_risk_comparison_bar(summary["risk_comparison"])
+            with rc_right:
+                _render_residual_heatmap(summary.get("residual_heatmap"))
 
         st.markdown("<hr/>", unsafe_allow_html=True)
 
@@ -500,9 +506,10 @@ def render_overview_page():
 
     activities = summary["recent_activities"]
     if activities:
+        configured_tz = get_app_settings().get("default_timezone", "UTC")
         rows = []
         for act in activities:
-            time_str = act["timestamp"].replace("T", " ").replace("Z", " UTC")
+            time_str = _format_timestamp_tz(act["timestamp"], configured_tz)
             ctrl_ref = act.get("control_reference") or "-"
             rows.append(
                 {
@@ -519,7 +526,7 @@ def render_overview_page():
         df_activity = pd.DataFrame(rows)
         st.dataframe(
             df_activity,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
     else:
@@ -574,7 +581,7 @@ def _render_status_donut_chart(status_counts: Dict[str, int]):
         plot_bgcolor="#FFFFFF",
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def _render_category_progress_chart(cat_summary: Dict[str, Dict[str, Any]]):
@@ -610,7 +617,7 @@ def _render_category_progress_chart(cat_summary: Dict[str, Dict[str, Any]]):
         plot_bgcolor="#FFFFFF",
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def _render_category_readiness_bar(cat_summary: Dict[str, Dict[str, Any]]):
@@ -660,7 +667,7 @@ def _render_category_readiness_bar(cat_summary: Dict[str, Dict[str, Any]]):
         plot_bgcolor="#FFFFFF",
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def _render_findings_severity_chart(severity_counts: Dict[str, int]):
@@ -700,7 +707,7 @@ def _render_findings_severity_chart(severity_counts: Dict[str, int]):
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def _render_evidence_status_chart(review_counts: Dict[str, int]):
@@ -740,7 +747,7 @@ def _render_evidence_status_chart(review_counts: Dict[str, int]):
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def _render_risk_severity_bar(rsk_metrics: Dict[str, Any]):
@@ -776,7 +783,7 @@ def _render_risk_severity_bar(rsk_metrics: Dict[str, Any]):
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def _render_treatment_donut_chart(treatment_counts: Dict[str, int]):
@@ -816,7 +823,7 @@ def _render_treatment_donut_chart(treatment_counts: Dict[str, int]):
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def _render_remediation_status_donut(status_counts: Dict[str, int]):
@@ -858,7 +865,7 @@ def _render_remediation_status_donut(status_counts: Dict[str, int]):
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def _render_remediation_priority_bar(priority_counts: Dict[str, int]):
@@ -892,7 +899,7 @@ def _render_remediation_priority_bar(priority_counts: Dict[str, int]):
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def _render_risk_comparison_bar(risk_comparison: Dict[str, Dict[str, int]]):
@@ -921,7 +928,7 @@ def _render_risk_comparison_bar(risk_comparison: Dict[str, Dict[str, int]]):
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def _render_upcoming_deadlines_table(upcoming_actions: List[Dict[str, Any]]):
@@ -945,4 +952,94 @@ def _render_upcoming_deadlines_table(upcoming_actions: List[Dict[str, Any]]):
             }
         )
     df_deadlines = pd.DataFrame(rows)
-    st.dataframe(df_deadlines, use_container_width=True, hide_index=True)
+    st.dataframe(df_deadlines, width="stretch", hide_index=True)
+
+
+def _format_timestamp_tz(iso_ts: str, tz_name: str = "UTC") -> str:
+    """Format an ISO UTC timestamp using the configured timezone, falling back to UTC."""
+    try:
+        clean = iso_ts.replace("Z", "+00:00")
+        dt = datetime.fromisoformat(clean)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        if tz_name and tz_name != "UTC":
+            try:
+                from zoneinfo import ZoneInfo
+                dt = dt.astimezone(ZoneInfo(tz_name))
+                return dt.strftime(f"%Y-%m-%d %H:%M:%S {dt.tzname() or tz_name}")
+            except Exception:
+                pass
+        return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    except Exception:
+        return iso_ts.replace("T", " ").replace("Z", " UTC")
+
+
+def _render_residual_heatmap(heatmap_data: Optional[Dict[str, Any]]):
+    """Render inline 5x5 Current Residual Risk Heatmap on the Executive Dashboard."""
+    st.markdown("**Current Residual Risk Heatmap (5×5)**")
+    if not heatmap_data or not isinstance(heatmap_data, dict):
+        st.info("No residual risk heatmap data available.")
+        return
+
+    cells_list = heatmap_data.get("cells") or []
+    cell_lookup = {
+        (c["likelihood"], c["impact"]): c for c in cells_list if isinstance(c, dict)
+    }
+    z_scores = [[lk * imp for imp in range(1, 6)] for lk in range(1, 6)]
+    text_labels = []
+    hover_texts = []
+    for lk in range(1, 6):
+        t_row = []
+        h_row = []
+        for imp in range(1, 6):
+            cell = cell_lookup.get((lk, imp), {})
+            cnt = cell.get("count", 0)
+            refs = [r.get("risk_identifier", "") for r in (cell.get("risks") or [])]
+            score = lk * imp
+            t_row.append(f"{cnt}" if cnt > 0 else "")
+            ref_str = ", ".join(refs) if refs else "None"
+            h_row.append(f"L{lk} × I{imp} = Score {score}<br>Risks ({cnt}): {ref_str}")
+        text_labels.append(t_row)
+        hover_texts.append(h_row)
+
+    colorscale = [
+        [0.0, "#DCFCE7"],
+        [0.2, "#DCFCE7"],
+        [0.201, "#FEF3C7"],
+        [0.44, "#FEF3C7"],
+        [0.441, "#FFEDD5"],
+        [0.76, "#FFEDD5"],
+        [0.761, "#FEE2E2"],
+        [1.0, "#FCA5A5"],
+    ]
+
+    fig = go.Figure(
+        data=go.Heatmap(
+            z=z_scores,
+            x=["I1", "I2", "I3", "I4", "I5"],
+            y=["L1", "L2", "L3", "L4", "L5"],
+            text=text_labels,
+            texttemplate="%{text}",
+            textfont=dict(size=13, color="#1F2937"),
+            hovertext=hover_texts,
+            hoverinfo="text",
+            colorscale=colorscale,
+            zmin=1,
+            zmax=25,
+            showscale=False,
+            xgap=2,
+            ygap=2,
+        )
+    )
+    fig.update_layout(
+        margin=dict(t=10, b=10, l=10, r=10),
+        height=260,
+        xaxis=dict(title="Impact"),
+        yaxis=dict(title="Likelihood"),
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
+    )
+    st.plotly_chart(fig, width="stretch")
+    unassessed = heatmap_data.get("unassessed_count", 0)
+    if unassessed > 0:
+        st.caption(f"Unassessed residual risks excluded from heatmap: {unassessed}")

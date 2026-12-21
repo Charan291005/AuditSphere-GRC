@@ -252,13 +252,13 @@ def _render_confirmed_findings_tab(assessment: Dict[str, Any], findings: List[Di
 
         b1, b2, b3 = st.columns([1.5, 1.8, 2.0])
         with b1:
-            if st.button("View Working Paper", key=f"btn_wp_{f_id}", use_container_width=True):
+            if st.button("View Working Paper", key=f"btn_wp_{f_id}", width="stretch"):
                 st.session_state["working_paper_finding_id"] = f_id
                 st.info(f"Loaded {fnd['finding_identifier']} into 'Working-Paper Detail' tab.")
 
         with b2:
             if not is_archived:
-                if st.button("Create Linked Risk", key=f"btn_cr_risk_{f_id}", use_container_width=True):
+                if st.button("Create Linked Risk", key=f"btn_cr_risk_{f_id}", width="stretch"):
                     st.session_state["prefill_risk_finding_id"] = f_id
                     st.session_state["prefill_risk_title"] = f"Risk arising from {fnd['finding_identifier']}: {fnd['title']}"
                     st.session_state["prefill_risk_threat"] = fnd.get("condition", "")
@@ -270,7 +270,7 @@ def _render_confirmed_findings_tab(assessment: Dict[str, Any], findings: List[Di
 
         with b3:
             if not is_archived:
-                if st.button("Create Corrective Action", key=f"btn_cr_rem_{f_id}", use_container_width=True):
+                if st.button("Create Corrective Action", key=f"btn_cr_rem_{f_id}", width="stretch"):
                     st.session_state["navigation_page"] = "Remediation Tracker"
                     st.info(f"Navigate to 'Remediation Tracker' in sidebar to create corrective action for {fnd['finding_identifier']}.")
                     st.rerun()

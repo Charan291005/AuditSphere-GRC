@@ -178,7 +178,7 @@ def _render_risk_table_tab(assessment: Dict[str, Any], risks: List[Dict[str, Any
                 data=csv_str.encode("utf-8"),
                 file_name=f"Risk_Register_{assessment['organization'].replace(' ', '_')}_{date.today().isoformat()}.csv",
                 mime="text/csv",
-                use_container_width=True,
+                width="stretch",
             )
 
     if not filtered:
@@ -237,12 +237,12 @@ def _render_risk_table_tab(assessment: Dict[str, Any], risks: List[Dict[str, Any
 
         b1, b2, b3 = st.columns([1.5, 1.5, 3])
         with b1:
-            if st.button("Inspect Details", key=f"btn_det_{r_id}", use_container_width=True):
+            if st.button("Inspect Details", key=f"btn_det_{r_id}", width="stretch"):
                 st.session_state["selected_risk_id"] = r_id
                 st.info(f"Loaded {r['risk_identifier']} into 'Risk Detail & Reassessment' tab.")
         with b2:
             if not is_archived:
-                if st.button("Edit Assessment", key=f"btn_edit_{r_id}", use_container_width=True):
+                if st.button("Edit Assessment", key=f"btn_edit_{r_id}", width="stretch"):
                     st.session_state["editing_risk_id"] = r_id
                     st.info(f"Loaded {r['risk_identifier']} into 'Assess / Create Risk' tab.")
 
@@ -373,7 +373,7 @@ def _render_heatmap_tab(assessment: Dict[str, Any], risks: List[Dict[str, Any]])
 
     g1, g2 = st.columns([3, 2])
     with g1:
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     with g2:
         st.markdown("**Heatmap Summary & Cell Inspector**")
@@ -633,7 +633,7 @@ def _render_risk_form_tab(assessment: Dict[str, Any], is_archived: bool):
         if is_editing:
             reassessment_reason = st.text_input("Reason for Reassessment (Logged in Audit History)", placeholder="e.g. Quarterly review; implementation of Okta MFA.")
 
-        submitted = st.form_submit_button("Save Risk Record", use_container_width=True)
+        submitted = st.form_submit_button("Save Risk Record", width="stretch")
 
         if submitted:
             try:
@@ -1001,12 +1001,40 @@ def _render_risk_detail_tab(assessment: Dict[str, Any], is_archived: bool):
                         try:
                             update_risk(
                                 risk_id=risk["id"],
+                                title=risk["title"],
+                                description=risk.get("description"),
+                                asset_or_process=risk.get("asset_or_process"),
+                                threat=risk.get("threat"),
+                                vulnerability=risk.get("vulnerability"),
+                                consequence=risk.get("consequence"),
+                                risk_category=risk.get("risk_category") or "Other",
+                                existing_controls=reass_ctrls,
+                                risk_owner=risk.get("risk_owner"),
+                                responsible_department=risk.get("responsible_department"),
+                                inherent_likelihood=risk.get("inherent_likelihood"),
+                                inherent_impact=risk.get("inherent_impact"),
+                                inherent_rationale=risk.get("inherent_rationale"),
                                 residual_likelihood=reass_l,
                                 residual_impact=reass_i,
                                 residual_rationale=reass_rationale,
-                                existing_controls=reass_ctrls,
+                                target_likelihood=risk.get("target_likelihood"),
+                                target_impact=risk.get("target_impact"),
+                                target_rationale=risk.get("target_rationale"),
+                                treatment_strategy=risk.get("treatment_strategy") or "Mitigate",
+                                treatment_justification=risk.get("treatment_justification"),
+                                proposed_treatment=risk.get("proposed_treatment"),
+                                treatment_owner=risk.get("treatment_owner"),
+                                target_treatment_date=risk.get("target_treatment_date"),
+                                acceptance_justification=risk.get("acceptance_justification"),
+                                approving_authority=risk.get("approving_authority"),
+                                approval_status=risk.get("approval_status") or "Not Requested",
+                                approval_date=risk.get("approval_date"),
                                 review_date=reass_date,
+                                status=risk.get("status") or "Identified",
+                                closure_rationale=risk.get("closure_rationale"),
                                 assessor_name=reass_reviewer,
+                                assessment_date=risk.get("assessment_date"),
+                                reassessment_reason=reass_rationale,
                             )
                             st.success(f"Risk {r_ref} reassessed successfully! New residual score: {reass_l * reass_i}.")
                             st.rerun()

@@ -7,6 +7,7 @@ Provides control assessment coverage, weighted readiness scores,
 gap counts, and domain progress summaries.
 """
 
+from datetime import date
 from typing import Any, Dict, Optional
 from database import db_session
 from services.activity_service import get_recent_activities
@@ -58,6 +59,7 @@ def get_dashboard_summary(
     remediation_metrics = None
     management_attention = None
     risk_comparison = None
+    residual_heatmap = None
     upcoming_deadlines = None
 
     if active_assessment_id is not None:
@@ -65,7 +67,7 @@ def get_dashboard_summary(
         if active_assessment:
             from services.control_service import get_assessment_controls
             from services.risk_service import get_assessment_risks
-            from services.risk_engine import calculate_risk_register_metrics
+            from services.risk_engine import aggregate_risk_heatmap_data, calculate_risk_register_metrics
             from services.remediation_service import get_assessment_remediations
             from services.remediation_engine import calculate_remediation_metrics
 
@@ -74,6 +76,7 @@ def get_dashboard_summary(
 
             active_risks = get_assessment_risks(active_assessment_id, db_path=db_path)
             risk_metrics = calculate_risk_register_metrics(active_risks)
+            residual_heatmap = aggregate_risk_heatmap_data(active_risks, evaluation_type="current_residual")
 
             # Inherent vs Current Residual vs Target Residual Comparison
             inh_counts = {"Critical": 0, "High": 0, "Medium": 0, "Low": 0, "Not Assessed": 0}
@@ -112,8 +115,9 @@ def get_dashboard_summary(
             ]
             active_actions_list.sort(key=lambda x: str(x.get("target_date") or "9999-99-99"))
             upcoming_deadlines = active_actions_list[:6]
+            today_str = date.today().isoformat()
             overdue_actions_list = [
-                a for a in active_actions_list if a.get("target_date") and a.get("target_date") < active_assessment.get("updated_at", "")[:10]
+                a for a in active_actions_list if a.get("target_date") and a.get("target_date") < today_str
             ]
 
             with db_session(db_path) as conn:
@@ -241,6 +245,7 @@ def get_dashboard_summary(
         "remediation_metrics": remediation_metrics,
         "management_attention": management_attention,
         "risk_comparison": risk_comparison,
+        "residual_heatmap": residual_heatmap,
         "upcoming_deadlines": upcoming_deadlines,
         "recent_activities": recent_activities,
     }

@@ -298,7 +298,7 @@ def render_remediation_page() -> None:
             df = pd.DataFrame(table_rows)
             st.dataframe(
                 df[["Ref", "Title", "Priority", "Owner", "Department", "Target Date", "Progress", "Status", "Verification"]],
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
 
